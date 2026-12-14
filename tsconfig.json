@@ -12,5 +12,5 @@
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["server", "shared", "web/src", "tests"]
+  "include": ["server", "shared", "web/src", "site", "tests"]
 }
