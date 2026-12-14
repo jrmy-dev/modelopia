@@ -27,14 +27,7 @@
     <header class="sticky top-0 z-30 border-b border-line/60 bg-night/85 backdrop-blur">
       <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
         <a href="#" class="flex items-center gap-2.5">
-          <svg viewBox="0 0 32 32" class="h-8 w-8" aria-hidden="true">
-            <polygon points="4,14 16,9 28,14 16,18" fill="#8fae7e" />
-            <polygon points="4,14 16,18 16,21 4,16" fill="#4f7350" />
-            <polygon points="28,14 16,18 16,21 28,16" fill="#6b8f63" />
-            <polygon points="4,16 16,21 12,27" fill="#b85a31" />
-            <polygon points="28,16 16,21 12,27 20,29" fill="#d9774b" />
-            <polygon points="14,12 16,4 18,12" fill="#f3c250" />
-          </svg>
+          <img src="/icon-512.png" alt="" width="32" height="32" class="float h-8 w-8 rounded-lg" />
           <span class="font-display text-xl font-semibold tracking-tight">Modelopia</span>
         </a>
         <nav class="hidden items-center gap-7 text-sm text-mist md:flex">
@@ -111,14 +104,12 @@
               title="Live Modelopia demo with simulated coding sessions"
               class="pointer-events-none absolute inset-0 h-full w-full"
             ></iframe>
-            <span class="absolute top-4 right-4 hidden rounded-full sm:block bg-night/80 px-3 py-1 font-mono text-xs text-cream backdrop-blur">
-              live demo · simulated sessions
-            </span>
           </div>
           <div class="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
             <p class="text-center text-sm text-mist sm:text-left">
-              Everything above runs in your browser on made-up sessions. The real thing listens to your own CLIs, on your
-              own machine.
+              <span class="font-mono text-xs text-glow">live demo · simulated sessions</span><br />
+              Hit play, then use <b class="text-cream">Try it</b> to spawn sessions, call in helpers or break a tool. The
+              real thing listens to your own CLIs, on your own machine.
             </p>
             <div class="flex shrink-0 gap-2">
               <button
@@ -126,8 +117,8 @@
                 type="button"
                 class="inline-flex items-center gap-2 rounded-full border border-line bg-night-2 px-4 py-2 text-sm font-medium text-cream transition-colors duration-150 hover:bg-night-3"
               >
-                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9" /><path d="M3 4v5h5" /></svg>
-                Spin it around
+                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 14 8-14 8z" /></svg>
+                Play with it
               </button>
               <a
                 href="/demo/"
@@ -144,7 +135,7 @@
       <section id="legend" class="mt-24 bg-cream text-ink sm:mt-32">
         <div class="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
           <div class="max-w-2xl">
-            <h2 class="font-display text-4xl font-semibold tracking-tight sm:text-5xl">What you're looking at</h2>
+            <h2 class="reveal font-display text-4xl font-semibold tracking-tight sm:text-5xl">What you're looking at</h2>
             <p class="mt-4 text-lg leading-relaxed text-ink-soft">
               Every coding session gets its own island, named after its project. Learn four stations, four signals and a
               couple of hats, and you can read the whole sky in a second.
@@ -155,7 +146,7 @@
             <h3 class="font-display text-2xl font-semibold">Stations</h3>
             <p class="mt-1 text-ink-soft">The agent walks to wherever its current tool call happens.</p>
             <ol class="mt-7 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-cream-2 bg-cream-2 sm:grid-cols-2 lg:grid-cols-4">
-              <li class="flex flex-col bg-cream p-6">
+              <li class="reveal flex flex-col bg-cream p-6">
                 <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-moss-deep">
                   <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg>
                 </div>
@@ -163,7 +154,7 @@
                 <p class="mt-1 text-[15px] leading-relaxed text-ink-soft">Reading files and scanning the codebase.</p>
                 <p class="mt-auto pt-5 font-mono text-xs text-ink-soft">Read · Grep · Glob</p>
               </li>
-              <li class="flex flex-col bg-cream p-6">
+              <li class="reveal flex flex-col bg-cream p-6">
                 <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-clay-deep">
                   <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9" /><path d="m18 15 4-4" /><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5" /></svg>
                 </div>
@@ -171,7 +162,7 @@
                 <p class="mt-1 text-[15px] leading-relaxed text-ink-soft">Writing and editing code.</p>
                 <p class="mt-auto pt-5 font-mono text-xs text-ink-soft">Edit · Write · Patch</p>
               </li>
-              <li class="flex flex-col bg-cream p-6">
+              <li class="reveal flex flex-col bg-cream p-6">
                 <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-night-3">
                   <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5" /><line x1="12" x2="20" y1="19" y2="19" /></svg>
                 </div>
@@ -179,7 +170,7 @@
                 <p class="mt-1 text-[15px] leading-relaxed text-ink-soft">Running shell commands, tests and builds.</p>
                 <p class="mt-auto pt-5 font-mono text-xs text-ink-soft">Bash · Shell</p>
               </li>
-              <li class="flex flex-col bg-cream p-6">
+              <li class="reveal flex flex-col bg-cream p-6">
                 <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-[#5b6bb0]">
                   <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.065 12.493-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.265l13.504-4.44" /><path d="m13.56 11.747 4.332-.924" /><path d="m16 21-3.105-6.21" /><path d="M16.485 5.94a2 2 0 0 1 1.455-2.425l1.09-.272a1 1 0 0 1 1.212.727l1.515 6.06a1 1 0 0 1-.727 1.213l-1.09.272a2 2 0 0 1-2.425-1.455z" /><path d="m6.158 8.633 1.114 4.456" /><path d="m8 21 3.105-6.21" /><circle cx="12" cy="13" r="2" /></svg>
                 </div>
@@ -193,10 +184,10 @@
           <div class="mt-20 grid items-center gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
             <div class="overflow-hidden rounded-3xl bg-night">
               <img
-                src="/island.png"
-                alt="A single Modelopia island up close: a Fable agent in its wizard hat by the campfire, helpers parachuting in."
-                width="920"
-                height="690"
+                src="/island.jpg"
+                alt="A single Modelopia island up close: a Fable agent in its wizard hat at the console, a yellow “!” over its head while it waits for you."
+                width="1200"
+                height="900"
                 loading="lazy"
                 class="block aspect-[4/3] w-full object-cover"
               />
@@ -205,7 +196,7 @@
               <h3 class="font-display text-2xl font-semibold">Signals over their heads</h3>
               <p class="mt-1 text-ink-soft">Glance up, know whether you're needed.</p>
               <ul class="mt-8 divide-y divide-cream-2 border-y border-cream-2">
-                <li class="flex gap-5 py-5">
+                <li class="reveal flex gap-5 py-5">
                   <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ink">
                     <span class="flex gap-1">
                       <span class="h-1.5 w-1.5 rounded-full bg-cream"></span>
@@ -218,7 +209,7 @@
                     <p class="text-[15px] text-ink-soft">The model is reasoning. Nothing for you to do.</p>
                   </div>
                 </li>
-                <li class="flex gap-5 py-5">
+                <li class="reveal flex gap-5 py-5">
                   <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ember">
                     <span class="font-display text-2xl font-bold text-ink">!</span>
                   </div>
@@ -227,7 +218,7 @@
                     <p class="text-[15px] text-ink-soft">It's waiting on you: a permission prompt or a question. Go answer it.</p>
                   </div>
                 </li>
-                <li class="flex gap-5 py-5">
+                <li class="reveal flex gap-5 py-5">
                   <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ink-soft/20">
                     <svg viewBox="0 0 24 24" class="h-7 w-7" aria-hidden="true">
                       <polygon points="6,14 9,9 13,10 12,15" fill="#8a8597" />
@@ -240,7 +231,7 @@
                     <p class="text-[15px] text-ink-soft">A tool call just failed. The agent usually shakes it off.</p>
                   </div>
                 </li>
-                <li class="flex gap-5 py-5">
+                <li class="reveal flex gap-5 py-5">
                   <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-moss">
                     <svg viewBox="0 0 24 24" class="h-6 w-6" aria-hidden="true">
                       <path d="M12 3c-4 0-7 3-7 6h14c0-3-3-6-7-6Z" fill="#f6eedf" />
@@ -266,28 +257,38 @@
               <div class="mt-7 grid grid-cols-3 gap-4">
                 <div class="flex flex-col items-center rounded-2xl bg-cream-2/60 px-3 py-6">
                   <svg viewBox="0 0 48 48" class="h-14 w-14" aria-hidden="true">
-                    <polygon points="24,6 40,15 40,33 24,42 8,33 8,15" fill="#d9774b" />
-                    <polygon points="24,6 40,15 24,24 8,15" fill="#e8956c" />
-                    <circle cx="19" cy="27" r="2" fill="#24223a" />
-                    <circle cx="29" cy="27" r="2" fill="#24223a" />
+                    <circle cx="24" cy="25" r="17" fill="#d9876a" />
+                    <ellipse cx="19" cy="18" rx="7" ry="4" fill="#e8a084" />
+                    <ellipse cx="18.5" cy="25" rx="2" ry="2.8" fill="#24223a" />
+                    <ellipse cx="29.5" cy="25" rx="2" ry="2.8" fill="#24223a" />
+                    <ellipse cx="14.5" cy="29" rx="2.4" ry="1.5" fill="#e9a7b0" />
+                    <ellipse cx="33.5" cy="29" rx="2.4" ry="1.5" fill="#e9a7b0" />
                   </svg>
                   <p class="mt-3 font-display text-lg font-semibold">Claude</p>
                 </div>
                 <div class="flex flex-col items-center rounded-2xl bg-cream-2/60 px-3 py-6">
                   <svg viewBox="0 0 48 48" class="h-14 w-14" aria-hidden="true">
-                    <rect x="9" y="9" width="30" height="30" rx="9" fill="#4f7350" />
-                    <rect x="9" y="9" width="30" height="12" rx="6" fill="#6b8f63" />
-                    <circle cx="19" cy="26" r="2" fill="#f6eedf" />
-                    <circle cx="29" cy="26" r="2" fill="#f6eedf" />
+                    <line x1="24" y1="4" x2="24" y2="11" stroke="#6fbfa6" stroke-width="2" />
+                    <circle cx="24" cy="4.5" r="2.5" fill="#f6eedf" />
+                    <rect x="5" y="22" width="4" height="9" rx="2" fill="#6fbfa6" />
+                    <rect x="39" y="22" width="4" height="9" rx="2" fill="#6fbfa6" />
+                    <rect x="8" y="11" width="32" height="30" rx="8" fill="#8fd3bd" />
+                    <rect x="13" y="18" width="22" height="15" rx="3" fill="#24223a" />
+                    <ellipse cx="19.5" cy="25.5" rx="2" ry="2.6" fill="#dff5ee" />
+                    <ellipse cx="28.5" cy="25.5" rx="2" ry="2.6" fill="#dff5ee" />
                   </svg>
                   <p class="mt-3 font-display text-lg font-semibold">GPT</p>
                 </div>
                 <div class="flex flex-col items-center rounded-2xl bg-cream-2/60 px-3 py-6">
                   <svg viewBox="0 0 48 48" class="h-14 w-14" aria-hidden="true">
-                    <polygon points="24,4 36,24 24,44 12,24" fill="#5b6bb0" />
-                    <polygon points="24,4 36,24 24,24" fill="#7a89c9" />
-                    <circle cx="20" cy="26" r="1.8" fill="#f6eedf" />
-                    <circle cx="28" cy="26" r="1.8" fill="#f6eedf" />
+                    <polygon points="24,7 36,12 41,24 36,36 24,41 12,36 7,24 12,12" fill="#8fa3e8" />
+                    <polygon points="24,7 36,12 30,19 18,19 12,12" fill="#b0c0f4" />
+                    <polygon points="7,24 12,12 18,19 15,28" fill="#a0b2ef" />
+                    <polygon points="41,24 36,12 30,19 33,28" fill="#7b90dc" />
+                    <ellipse cx="19.5" cy="26" rx="2" ry="2.8" fill="#24223a" />
+                    <ellipse cx="28.5" cy="26" rx="2" ry="2.8" fill="#24223a" />
+                    <ellipse cx="15" cy="30" rx="2.4" ry="1.5" fill="#e9a7b0" />
+                    <ellipse cx="33" cy="30" rx="2.4" ry="1.5" fill="#e9a7b0" />
                   </svg>
                   <p class="mt-3 font-display text-lg font-semibold">Gemini</p>
                 </div>
@@ -297,15 +298,15 @@
               <h3 class="font-display text-2xl font-semibold">Accessory = which model line</h3>
               <p class="mt-1 text-ink-soft">Same lab, different hat. Spot the big model from the quick one.</p>
               <ul class="mt-7 flex flex-wrap gap-2.5">
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Wizard hat <span class="text-ink-soft">· Fable</span></li>
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Wreath <span class="text-ink-soft">· Opus</span></li>
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Beret <span class="text-ink-soft">· Sonnet</span></li>
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Sprout <span class="text-ink-soft">· Haiku</span></li>
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Crown <span class="text-ink-soft">· GPT</span></li>
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Propeller <span class="text-ink-soft">· GPT mini</span></li>
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Headphones <span class="text-ink-soft">· Codex</span></li>
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Saturn ring <span class="text-ink-soft">· Gemini Pro</span></li>
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Bolt <span class="text-ink-soft">· Flash</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Wizard hat <span class="text-ink-soft">· Fable</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Wreath <span class="text-ink-soft">· Opus</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Beret <span class="text-ink-soft">· Sonnet</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Sprout <span class="text-ink-soft">· Haiku</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Crown <span class="text-ink-soft">· GPT</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Propeller <span class="text-ink-soft">· GPT mini</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Headphones <span class="text-ink-soft">· Codex</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Saturn ring <span class="text-ink-soft">· Gemini Pro</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Bolt <span class="text-ink-soft">· Flash</span></li>
                 <li class="rounded-full px-4 py-2 text-ink-soft">…and more</li>
               </ul>
             </div>
@@ -315,7 +316,7 @@
 
       <section id="how" class="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
         <div class="max-w-2xl">
-          <h2 class="font-display text-4xl font-semibold tracking-tight sm:text-5xl">How it works</h2>
+          <h2 class="reveal font-display text-4xl font-semibold tracking-tight sm:text-5xl">How it works</h2>
           <p class="mt-4 text-lg leading-relaxed text-mist">
             A tiny hook in your CLI reports each event to a server on your own machine, which streams it to the islands in
             your browser. Four hops, all local.
@@ -323,7 +324,7 @@
         </div>
 
         <ol class="mt-14 flex flex-col items-stretch gap-3 lg:flex-row lg:items-center lg:gap-0">
-          <li class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 lg:min-h-[176px]">
+          <li class="reveal flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 transition-colors duration-200 hover:border-mist/50 lg:min-h-[176px]">
             <p class="font-mono text-xs text-mist">in your terminal</p>
             <p class="mt-2 font-display text-xl font-semibold">CLI hook</p>
             <p class="mt-1 text-sm leading-relaxed text-mist">Fires on every tool call, prompt and stop event.</p>
@@ -333,7 +334,7 @@
             <svg viewBox="0 0 24 24" class="h-5 w-5 text-moss lg:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg>
             <svg viewBox="0 0 24 24" class="hidden h-5 w-5 text-moss lg:block" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
           </li>
-          <li class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 lg:min-h-[176px]">
+          <li class="reveal flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 transition-colors duration-200 hover:border-mist/50 lg:min-h-[176px]">
             <p class="font-mono text-xs text-mist">local process</p>
             <p class="mt-2 font-display text-xl font-semibold">Local server</p>
             <p class="mt-1 text-sm leading-relaxed text-mist">Keeps session state and plan usage.</p>
@@ -343,7 +344,7 @@
             <svg viewBox="0 0 24 24" class="h-5 w-5 text-moss lg:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg>
             <svg viewBox="0 0 24 24" class="hidden h-5 w-5 text-moss lg:block" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
           </li>
-          <li class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 lg:min-h-[176px]">
+          <li class="reveal flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 transition-colors duration-200 hover:border-mist/50 lg:min-h-[176px]">
             <p class="font-mono text-xs text-mist">live stream</p>
             <p class="mt-2 font-display text-xl font-semibold">WebSocket</p>
             <p class="mt-1 text-sm leading-relaxed text-mist">Pushes each event the moment it lands.</p>
@@ -353,7 +354,7 @@
             <svg viewBox="0 0 24 24" class="h-5 w-5 text-moss lg:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg>
             <svg viewBox="0 0 24 24" class="hidden h-5 w-5 text-moss lg:block" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
           </li>
-          <li class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 lg:min-h-[176px]">
+          <li class="reveal flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 transition-colors duration-200 hover:border-mist/50 lg:min-h-[176px]">
             <p class="font-mono text-xs text-mist">your browser</p>
             <p class="mt-2 font-display text-xl font-semibold">The islands</p>
             <p class="mt-1 text-sm leading-relaxed text-mist">A low-poly world rendered in real time.</p>
@@ -363,7 +364,7 @@
 
         <div class="mt-6 flex flex-col gap-2 rounded-2xl border border-dashed border-line px-5 py-4 text-sm text-mist sm:flex-row sm:items-center sm:justify-between">
           <span><span class="font-semibold text-cream">Your machine</span>: every box above runs here.</span>
-          <span class="font-mono text-xs">no account · no cloud backend · listens on 127.0.0.1 only</span>
+          <span class="font-mono text-xs">no account · no cloud backend · listens on 127.0.0.1 unless you pass --lan</span>
         </div>
 
         <div class="mt-16 grid gap-10 sm:grid-cols-2">
@@ -390,20 +391,21 @@
             <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-moss-deep">
               <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
             </div>
-            <h2 class="mt-6 font-display text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
+            <h2 class="reveal mt-6 font-display text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
               Your code never leaves <span class="font-mono text-[0.8em] text-glow">127.0.0.1</span>
             </h2>
             <p class="mt-5 max-w-xl text-lg leading-relaxed text-mist">
-              Modelopia is local-first by design. The server only listens on localhost, the islands render in your own
-              browser, and there's no account, no cloud backend and no telemetry of its own.
+              Modelopia is local-first by design. The server listens on localhost unless you ask it to share with your home
+              network, the islands render in your own browser, and there's no account, no cloud backend and no telemetry of
+              its own.
             </p>
           </div>
           <ul class="self-end divide-y divide-line/70 border-y border-line/70">
-            <li class="py-5">
+            <li class="reveal py-5">
               <p class="font-semibold">Your code and events stay put</p>
               <p class="mt-1 text-[15px] leading-relaxed text-mist">Hook to server to browser, all on your machine. Nothing is uploaded anywhere.</p>
             </li>
-            <li class="py-5">
+            <li class="reveal py-5">
               <p class="font-semibold">Usage jars ask the CLIs you already use</p>
               <p class="mt-1 text-[15px] leading-relaxed text-mist">
                 To fill the jars it reads what the official tools already report: the Claude Code status line
@@ -414,11 +416,18 @@
                 for Copilot if you're signed in. Codex usage comes from local session logs.
               </p>
             </li>
-            <li class="py-5">
+            <li class="reveal py-5">
+              <p class="font-semibold">Watch from the couch, if you want</p>
+              <p class="mt-1 text-[15px] leading-relaxed text-mist">
+                <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">npm run start:lan</code>
+                lets a phone or TV on the same Wi-Fi watch the islands. They can look, never send.
+              </p>
+            </li>
+            <li class="reveal py-5">
               <p class="font-semibold">Read every line</p>
               <p class="mt-1 text-[15px] leading-relaxed text-mist">MIT-licensed and small enough to audit over a coffee.</p>
             </li>
-            <li class="py-5">
+            <li class="reveal py-5">
               <p class="font-semibold">Leave cleanly</p>
               <p class="mt-1 text-[15px] leading-relaxed text-mist">
                 <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">npm run hooks uninstall</code>
@@ -430,37 +439,110 @@
       </section>
 
       <section class="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-28">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <h2 class="font-display text-4xl font-semibold tracking-tight sm:text-5xl">Works with your agents</h2>
-          <p class="max-w-sm text-mist">Mix them freely: each session gets its own island, whatever CLI it came from.</p>
+        <div class="reveal flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <h2 class="reveal font-display text-4xl font-semibold tracking-tight sm:text-5xl">Works with your agents</h2>
+          <p class="max-w-sm text-mist">Mix them freely: each session gets its own island, whatever CLI it came from. Here is exactly what each one gives.</p>
         </div>
-        <ul class="mt-12 grid gap-4 md:grid-cols-3">
-          <li class="flex flex-col rounded-2xl border border-line bg-night-2 p-6">
+        <ul class="mt-12 grid gap-4 md:grid-cols-2">
+          <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50">
             <div class="flex items-center gap-3">
               <span class="h-3 w-3 rotate-45 bg-clay"></span>
               <p class="font-display text-2xl font-semibold">Claude Code</p>
+              <code class="ml-auto font-mono text-xs text-cream/70">$ claude</code>
             </div>
-            <p class="mt-2 text-sm text-mist">by Anthropic</p>
-            <p class="mt-6 text-[15px] leading-relaxed text-mist">Tool calls, sub-agents and permission prompts all show up on the island.</p>
-            <code class="mt-auto pt-6 font-mono text-xs text-cream/80">$ claude</code>
+            <p class="mt-1 text-sm text-mist">by Anthropic</p>
+            <dl class="mt-4 divide-y divide-line/60 border-t border-line/60">
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">On the island</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Every tool call, sub-agents walking in as helpers, permission prompts (the yellow <b>!</b>) and failed tools (a puff of smoke).</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Usage jar</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">5-hour and weekly limits, read from the status line Claude Code already feeds. Your plan name comes from <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.claude.json</code>.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hats</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Fable wears a wizard hat, Opus a laurel wreath, Sonnet a beret, Haiku a sprout.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hooks in</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90"><code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.claude/settings.json</code></dd>
+              </div>
+            </dl>
           </li>
-          <li class="flex flex-col rounded-2xl border border-line bg-night-2 p-6">
+          <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50">
             <div class="flex items-center gap-3">
               <span class="h-3 w-3 rotate-45 bg-moss"></span>
               <p class="font-display text-2xl font-semibold">Codex CLI</p>
+              <code class="ml-auto font-mono text-xs text-cream/70">$ codex</code>
             </div>
-            <p class="mt-2 text-sm text-mist">by OpenAI</p>
-            <p class="mt-6 text-[15px] leading-relaxed text-mist">Every command and patch walks the agent to the right station.</p>
-            <code class="mt-auto pt-6 font-mono text-xs text-cream/80">$ codex</code>
+            <p class="mt-1 text-sm text-mist">by OpenAI</p>
+            <dl class="mt-4 divide-y divide-line/60 border-t border-line/60">
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">On the island</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Every command and patch, sub-agents as helpers, and approval requests. Codex reports no failed tools, so no smoke.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Usage jar</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">5-hour and weekly limits plus your ChatGPT plan, read from Codex's own session logs in <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.codex/sessions</code>.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hats</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Codex models get headphones, mini a propeller cap, plain GPT a crown.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hooks in</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90"><code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.codex/hooks.json</code></dd>
+              </div>
+            </dl>
           </li>
-          <li class="flex flex-col rounded-2xl border border-line bg-night-2 p-6">
+          <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50">
             <div class="flex items-center gap-3">
               <span class="h-3 w-3 rotate-45 bg-[#7a89c9]"></span>
               <p class="font-display text-2xl font-semibold">Antigravity</p>
+              <code class="ml-auto font-mono text-xs text-cream/70">$ agy</code>
             </div>
-            <p class="mt-2 text-sm text-mist">by Google</p>
-            <p class="mt-6 text-[15px] leading-relaxed text-mist">Gemini agents get their own heads and hats, same as everyone else.</p>
-            <code class="mt-auto pt-6 font-mono text-xs text-cream/80">$ agy</code>
+            <p class="mt-1 text-sm text-mist">by Google</p>
+            <dl class="mt-4 divide-y divide-line/60 border-t border-line/60">
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">On the island</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Every tool call, questions it asks you (the yellow <b>!</b>) and failed tools. Antigravity reports no sub-agents.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Usage jar</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">5-hour and weekly quotas per model family, from <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">agy usage --json</code>.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hats</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Gemini Pro wears a ringed planet, Flash a lightning bolt, Neon glowing rings. Claude models run through Antigravity keep their Claude hats.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hooks in</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90"><code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.gemini/config/hooks.json</code></dd>
+              </div>
+            </dl>
+          </li>
+          <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50">
+            <div class="flex items-center gap-3">
+              <span class="h-3 w-3 rotate-45 bg-cream/70"></span>
+              <p class="font-display text-2xl font-semibold">GitHub Copilot</p>
+              <code class="ml-auto font-mono text-xs text-cream/70">$ gh</code>
+            </div>
+            <p class="mt-1 text-sm text-mist">by GitHub</p>
+            <dl class="mt-4 divide-y divide-line/60 border-t border-line/60">
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">On the island</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Nothing yet: Copilot has no hooks Modelopia can listen to, so it gets no island.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Usage jar</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Premium requests used this month out of your allowance, from <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">gh api copilot_internal/user</code>. Shows up only if the GitHub CLI is installed and signed in.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hooks in</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">None. Nothing is installed for Copilot.</dd>
+              </div>
+            </dl>
           </li>
         </ul>
       </section>
@@ -468,7 +550,7 @@
       <section id="start" class="bg-cream text-ink">
         <div class="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-14 px-5 py-24 sm:px-8 sm:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:gap-20">
           <div class="min-w-0">
-            <h2 class="font-display text-4xl font-semibold tracking-tight sm:text-5xl">Up and floating in a minute</h2>
+            <h2 class="reveal font-display text-4xl font-semibold tracking-tight sm:text-5xl">Up and floating in a minute</h2>
             <p class="mt-4 text-lg leading-relaxed text-ink-soft">
               Clone the repo, run three commands, then start a coding session as usual. Your first island rises as soon as
               the agent makes its first move. You need Node.js 24 or later.
@@ -504,7 +586,7 @@
 
           <div class="min-w-0">
             <ol class="relative space-y-8 before:absolute before:top-6 before:bottom-6 before:left-[19px] before:w-px before:bg-cream-2">
-              <li class="relative flex gap-5">
+              <li class="reveal relative flex gap-5">
                 <span class="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-semibold text-cream">1</span>
                 <div class="min-w-0 flex-1 pt-1.5">
                   <p class="font-semibold">Clone</p>
@@ -520,7 +602,7 @@
                   </div>
                 </div>
               </li>
-              <li class="relative flex gap-5">
+              <li class="reveal relative flex gap-5">
                 <span class="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-semibold text-cream">2</span>
                 <div class="min-w-0 flex-1 pt-1.5">
                   <p class="font-semibold">Install</p>
@@ -536,7 +618,7 @@
                   </div>
                 </div>
               </li>
-              <li class="relative flex gap-5">
+              <li class="reveal relative flex gap-5">
                 <span class="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-semibold text-cream">3</span>
                 <div class="min-w-0 flex-1 pt-1.5">
                   <p class="font-semibold">Hook up your CLIs</p>
@@ -554,7 +636,7 @@
                   </div>
                 </div>
               </li>
-              <li class="relative flex gap-5">
+              <li class="reveal relative flex gap-5">
                 <span class="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-semibold text-cream">4</span>
                 <div class="min-w-0 flex-1 pt-1.5">
                   <p class="font-semibold">Open the sky</p>
@@ -586,7 +668,7 @@
     <footer class="bg-night">
       <div class="mx-auto max-w-6xl px-5 py-20 sm:px-8">
         <div class="flex flex-col items-start gap-6 border-b border-line/60 pb-14 md:flex-row md:items-center md:justify-between">
-          <h2 class="max-w-xl font-display text-3xl leading-tight font-semibold tracking-tight sm:text-4xl">
+          <h2 class="reveal max-w-xl font-display text-3xl leading-tight font-semibold tracking-tight sm:text-4xl">
             Give your agents somewhere nice to work.
           </h2>
           <a
@@ -605,9 +687,19 @@
             <a href="https://github.com/jrmy-dev/modelopia" class="transition-colors duration-150 hover:text-cream">GitHub</a>
             <a href="https://github.com/jrmy-dev/modelopia/issues" class="transition-colors duration-150 hover:text-cream">Issues</a>
             <a href="https://github.com/jrmy-dev/modelopia/blob/main/LICENSE" class="transition-colors duration-150 hover:text-cream">License</a>
+            <a href="/privacy" class="transition-colors duration-150 hover:text-cream">Privacy &amp; legal</a>
           </div>
         </div>
       </div>
     </footer>
+
+    <a
+      id="to-top"
+      href="#"
+      aria-label="Back to top"
+      class="fixed right-5 bottom-5 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-night-2/90 text-cream shadow-lg backdrop-blur transition-[opacity,translate,background-color] duration-200 hover:bg-night-3"
+    >
+      <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
+    </a>
   </body>
 </html>

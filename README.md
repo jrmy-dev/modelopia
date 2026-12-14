@@ -8,6 +8,8 @@ Every coding session gets its own island, named after its project. The agent run
 between stations as it reads, edits, runs commands or searches the web, and the helpers it spawns
 parachute in to lend a hand. A central islet shows how much of each subscription is left.
 
+![Five coding sessions, each on its own island, with the usage dock at the bottom](assets/brand/archipelago.jpg)
+
 Supported CLIs: **Claude Code**, **Codex CLI** and **Antigravity**.
 
 ## How it works

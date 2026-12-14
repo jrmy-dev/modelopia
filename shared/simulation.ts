@@ -3,80 +3,214 @@ import type { ProviderId } from './protocol.ts';
 
 export type Post = (provider: ProviderId, event: string, payload: Record<string, unknown>) => Promise<void> | void;
 
+/** Something the demo asks a running session to do on its next step. */
+export type Nudge = 'helpers' | 'ask' | 'fail';
+
+export interface SessionSpec {
+  provider: ProviderId;
+  id: string;
+  project: string;
+  model: string;
+  /** Spawns helpers every other turn (Claude Code and Codex only: Antigravity reports none). */
+  helpers?: boolean;
+  /** A Claude Code session that launched this one: it then runs a single turn on that island. */
+  host?: string;
+}
+
+export interface SimSession {
+  readonly spec: SessionSpec;
+  nudge(what: Nudge): void;
+  /** Ends the session the way a closed CLI would. */
+  stop(): void;
+  readonly done: Promise<void>;
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
-const HOOK_STYLE_TOOLS = ['Read', 'Grep', 'Edit', 'Write', 'Bash', 'WebSearch', 'WebFetch', 'Glob'];
-const AGY_TOOLS = ['view_file', 'grep_search', 'replace_file_content', 'run_command', 'search_web', 'list_dir'];
+const FILES = ['engine.ts', 'README.md', 'main.ts', 'routes.py', 'schema.sql', 'App.tsx', 'style.css', 'Cargo.toml'];
+const COMMANDS = ['npm', 'git', 'pytest', 'cargo', 'tsc', 'docker'];
+const HOSTS = ['developer.mozilla.org', 'github.com', 'docs.python.org', 'stackoverflow.com'];
 
-async function hookStyleSession(
-  post: Post,
-  provider: 'claude' | 'codex',
-  id: string,
-  project: string,
-  model: string,
-  withSubagents: boolean,
-): Promise<never> {
-  const base = { session_id: id, project };
+type Tool = readonly [name: string, targets: readonly string[]];
+
+// Each tool comes with what it acts on, shortened as the hook relay would.
+const BASH: Tool = ['Bash', COMMANDS];
+const HOOK_STYLE_TOOLS: Tool[] = [
+  ['Read', FILES],
+  ['Grep', FILES],
+  ['Glob', FILES],
+  ['Edit', FILES],
+  ['Write', FILES],
+  BASH,
+  ['WebSearch', HOSTS],
+  ['WebFetch', HOSTS],
+];
+const HELPER_TOOLS = HOOK_STYLE_TOOLS.filter(([name]) => ['Read', 'Grep', 'Glob', 'Bash', 'WebFetch'].includes(name));
+const AGY_COMMAND: Tool = ['run_command', COMMANDS];
+const AGY_TOOLS: Tool[] = [
+  ['view_file', FILES],
+  ['grep_search', FILES],
+  ['list_dir', FILES],
+  ['replace_file_content', FILES],
+  AGY_COMMAND,
+  ['search_web', HOSTS],
+];
+const HELPER_TYPES: Partial<Record<ProviderId, readonly string[]>> = {
+  claude: ['Explore', 'general-purpose', 'code-reviewer', 'test-runner'],
+  codex: ['explorer', 'worker', 'reviewer'],
+};
+
+class Stopped extends Error {}
+
+type Wait = (ms: number) => Promise<void>;
+type Take = (what: Nudge) => boolean;
+
+export function startSession(post: Post, spec: SessionSpec): SimSession {
+  let stopped = false;
+  let wake: (() => void) | undefined;
+  const nudges: Nudge[] = [];
+  // A stop or a nudge must not sit out a long pause, so every wait can be cut short.
+  const wait: Wait = (ms) =>
+    new Promise<void>((resolve, reject) => {
+      if (stopped) return reject(new Stopped());
+      const timer = setTimeout(() => {
+        wake = undefined;
+        resolve();
+      }, ms);
+      wake = () => {
+        clearTimeout(timer);
+        wake = undefined;
+        if (stopped) reject(new Stopped());
+        else resolve();
+      };
+    });
+  const take: Take = (what) => {
+    const i = nudges.indexOf(what);
+    if (i < 0) return false;
+    nudges.splice(i, 1);
+    return true;
+  };
+
+  const run = spec.provider === 'antigravity' ? antigravity : hookStyle;
+  const done = run(post, spec, wait, take).catch((error: unknown) => {
+    if (!(error instanceof Stopped)) throw error;
+  });
+
+  return {
+    spec,
+    done,
+    nudge(what) {
+      nudges.push(what);
+      wake?.();
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      wake?.();
+      void done.then(() =>
+        spec.provider === 'antigravity'
+          ? post('antigravity', 'SessionEnd', { conversationId: spec.id })
+          : post(spec.provider, 'SessionEnd', { session_id: spec.id, hook_event_name: 'SessionEnd' }),
+      );
+    },
+  };
+}
+
+async function hookStyle(post: Post, spec: SessionSpec, wait: Wait, take: Take): Promise<void> {
+  const provider = spec.provider;
+  const base = { session_id: spec.id, project: spec.project, host_session: spec.host };
   const send = (event: string, extra: Record<string, unknown> = {}) =>
     post(provider, event, { ...base, hook_event_name: event, ...extra });
+  const askEvent = provider === 'codex' ? 'PermissionRequest' : 'Notification';
 
-  await send('SessionStart', { model });
-  for (;;) {
-    await sleep(between(1500, 4000));
+  await send('SessionStart', { model: spec.model });
+  for (let turn = 0; ; turn++) {
+    await wait(between(1200, 3000));
     await send('UserPromptSubmit');
-    for (let i = 0; i < 6; i++) {
-      await sleep(between(1200, 2500));
-      const tool = pick(HOOK_STYLE_TOOLS);
-      await send('PreToolUse', { tool_name: tool });
-      if (Math.random() < 0.12) {
-        await send(provider === 'codex' ? 'PermissionRequest' : 'Notification', {
-          tool_name: tool,
-          notification_type: 'permission_prompt',
-        });
-        await sleep(4000);
+    for (let i = 0; i < (spec.host ? 3 : 5); i++) {
+      await wait(between(1000, 2200));
+      if (!spec.host && take('helpers')) {
+        await helpers(send, provider, `${turn}-${i}`, wait);
+        continue;
       }
-      await sleep(between(2500, 6000));
-      await send('PostToolUse', { tool_name: tool });
+      const forceFail = take('fail');
+      const [tool, targets] = forceFail ? BASH : pick(HOOK_STYLE_TOOLS);
+      const call = { tool_name: tool, target: pick(targets) };
+      await send('PreToolUse', call);
+      if (take('ask') || Math.random() < 0.04) {
+        await send(askEvent, { ...call, notification_type: 'permission_prompt' });
+        await wait(5000);
+      }
+      await wait(between(2200, 5000));
+      // Codex has no failure hook, so only Claude Code shows a failed call.
+      const failed = provider === 'claude' && (forceFail || (tool === 'Bash' && Math.random() < 0.25));
+      await send(failed ? 'PostToolUseFailure' : 'PostToolUse', call);
     }
-    if (withSubagents) {
-      await send('PreToolUse', { tool_name: 'Agent' });
-      const subs = ['a1', 'a2', 'a3'].slice(0, 1 + Math.floor(Math.random() * 3));
-      await Promise.all(
-        subs.map(async (agent_id) => {
-          await send('SubagentStart', { agent_id, agent_type: 'Explore' });
-          for (let i = 0; i < 4; i++) {
-            const tool = pick(['Read', 'Grep', 'Glob', 'WebFetch']);
-            await send('PreToolUse', { agent_id, tool_name: tool });
-            await sleep(between(2500, 5000));
-            await send('PostToolUse', { agent_id, tool_name: tool });
-          }
-          await send('SubagentStop', { agent_id });
-        }),
-      );
-      await send('PostToolUse', { tool_name: 'Agent' });
-    }
+    if (!spec.host && spec.helpers && turn % 2 === 0) await helpers(send, provider, String(turn), wait);
     await send('Stop');
-    await sleep(between(5000, 9000));
+    // A delegated run is one turn: the guest leaves its host's island once it answers.
+    if (spec.host) return;
+    await wait(between(5000, 9000));
   }
 }
 
-async function antigravitySession(post: Post, id: string, project: string, modelName: string): Promise<never> {
-  const base = { conversationId: id, project, modelName };
-  await post('antigravity', 'SessionStart', base);
+async function helpers(
+  send: (event: string, extra?: Record<string, unknown>) => Promise<void> | void,
+  provider: ProviderId,
+  turn: string,
+  wait: Wait,
+): Promise<void> {
+  const delegate = provider === 'codex' ? 'spawn_agent' : 'Agent';
+  await send('PreToolUse', { tool_name: delegate });
+  const count = 2 + Math.floor(Math.random() * 2);
+  await Promise.all(
+    Array.from({ length: count }, async (_, n) => {
+      const agent_id = `t${turn}-h${n}`;
+      await wait(n * 400);
+      await send('SubagentStart', { agent_id, agent_type: pick(HELPER_TYPES[provider] ?? ['helper']) });
+      for (let i = 0; i < 3; i++) {
+        const [tool, targets] = pick(HELPER_TOOLS);
+        const call = { agent_id, tool_name: tool, target: pick(targets) };
+        await send('PreToolUse', call);
+        await wait(between(2500, 5000));
+        await send('PostToolUse', call);
+      }
+      await send('SubagentStop', { agent_id });
+    }),
+  );
+  await send('PostToolUse', { tool_name: delegate });
+}
+
+async function antigravity(post: Post, spec: SessionSpec, wait: Wait, take: Take): Promise<void> {
+  const base = { conversationId: spec.id, project: spec.project, modelName: spec.model, host_session: spec.host };
+  const send = (event: string, extra: Record<string, unknown> = {}) => post('antigravity', event, { ...base, ...extra });
+  await send('SessionStart');
   for (;;) {
-    await sleep(between(1500, 4000));
-    await post('antigravity', 'PreInvocation', base);
+    await wait(between(1200, 3000));
+    await send('PreInvocation');
     for (let i = 0; i < 5; i++) {
-      await sleep(between(1200, 2500));
-      const tool = pick(AGY_TOOLS);
-      await post('antigravity', 'PreToolUse', { ...base, tool });
-      await sleep(between(2500, 6000));
-      await post('antigravity', 'PostToolUse', { ...base, tool });
+      await wait(between(1000, 2200));
+      // Antigravity asks through a tool of its own instead of a permission event.
+      if (take('ask') || Math.random() < 0.05) {
+        await send('PreToolUse', { tool: 'ask_question' });
+        await wait(5000);
+        await send('PostToolUse', { tool: 'ask_question' });
+        continue;
+      }
+      const forceFail = take('fail');
+      const [tool, targets] = forceFail ? AGY_COMMAND : pick(AGY_TOOLS);
+      const call = { tool, target: pick(targets) };
+      await send('PreToolUse', call);
+      await wait(between(2200, 5000));
+      await send('PostToolUse', { ...call, failed: forceFail || (tool === 'run_command' && Math.random() < 0.25) });
     }
-    await post('antigravity', 'Stop', base);
-    await sleep(between(5000, 9000));
+    // Antigravity reports no helpers, so a request for some is dropped.
+    take('helpers');
+    await send('Stop');
+    if (spec.host) return;
+    await wait(between(5000, 9000));
   }
 }
 
@@ -98,10 +232,11 @@ export async function simulateSwarm(post: Post, count: number): Promise<never> {
           await sleep(i * 220);
           await send('SubagentStart', { agent_id, agent_type: pick(['Explore', 'reviewer', 'tester']) });
           for (let step = 0; step < 3 + Math.floor(Math.random() * 4); step++) {
-            const tool = pick(HOOK_STYLE_TOOLS);
-            await send('PreToolUse', { agent_id, tool_name: tool });
+            const [tool, targets] = pick(HOOK_STYLE_TOOLS);
+            const call = { agent_id, tool_name: tool, target: pick(targets) };
+            await send('PreToolUse', call);
             await sleep(between(3000, 8000));
-            await send('PostToolUse', { agent_id, tool_name: tool });
+            await send('PostToolUse', call);
             await sleep(between(300, 1500));
           }
           await send('SubagentStop', { agent_id });
@@ -115,13 +250,27 @@ export async function simulateSwarm(post: Post, count: number): Promise<never> {
   }
 }
 
-/** A few everyday sessions across the three CLIs; runs until the process or page goes away. */
-export function simulateSessions(post: Post): Promise<never[]> {
-  return Promise.all([
-    hookStyleSession(post, 'claude', 'sim-claude-1', 'modelopia', 'claude-fable-5-2', true),
-    hookStyleSession(post, 'claude', 'sim-claude-2', 'website', 'claude-haiku-5-5', false),
-    hookStyleSession(post, 'codex', 'sim-codex-1', 'api-server', 'gpt-5.5-codex', true),
-    antigravitySession(post, 'sim-agy-1', 'game-jam', 'gemini-3.5-pro'),
-    antigravitySession(post, 'sim-agy-2', 'docs', 'claude-sonnet-5-5'),
-  ]);
+export const DEFAULT_SESSIONS: readonly SessionSpec[] = [
+  { provider: 'claude', id: 'sim-claude-1', project: 'modelopia', model: 'claude-fable-5-2', helpers: true },
+  { provider: 'claude', id: 'sim-claude-2', project: 'website', model: 'claude-haiku-5-5' },
+  { provider: 'claude', id: 'sim-claude-3', project: 'payments', model: 'claude-opus-5-5' },
+  { provider: 'codex', id: 'sim-codex-1', project: 'api-server', model: 'gpt-5.5-codex', helpers: true },
+  { provider: 'codex', id: 'sim-codex-2', project: 'scripts', model: 'gpt-5.5-mini' },
+  { provider: 'antigravity', id: 'sim-agy-1', project: 'game-jam', model: 'gemini-3.5-pro' },
+  { provider: 'antigravity', id: 'sim-agy-2', project: 'docs', model: 'gemini-3.5-flash' },
+];
+
+/** Every so often the first Claude session hands a task to Codex, which visits its island. */
+export async function simulateGuests(post: Post): Promise<never> {
+  for (let run = 0; ; run++) {
+    await sleep(between(20_000, 35_000));
+    const spec: SessionSpec = { provider: 'codex', id: `sim-guest-${run}`, project: 'modelopia', model: 'gpt-5.5', host: 'sim-claude-1' };
+    await startSession(post, spec).done;
+  }
+}
+
+/** Everyday sessions across the three CLIs; runs until the process or page goes away. */
+export async function simulateSessions(post: Post): Promise<void> {
+  const sessions = DEFAULT_SESSIONS.map((spec) => startSession(post, spec).done);
+  await Promise.all([...sessions, simulateGuests(post)]);
 }
