@@ -3,6 +3,9 @@ import { categorize } from './adapters.ts';
 
 // Antigravity has no session-end hook and any CLI can crash, so silent agents are dropped.
 export const STALE_AFTER_MS = 30 * 60 * 1000;
+// OpenCode's plugin lives in a background service that outlives the closed TUI and reports no exit:
+// its idle sessions go sooner, and come back with the next prompt.
+export const OPENCODE_IDLE_AFTER_MS = 10 * 60 * 1000;
 // Hook timestamps are taken by the server, a CLI's own records by the CLI: allow some drift.
 const SETTLE_SLACK_MS = 2_000;
 
@@ -101,7 +104,8 @@ export class Engine {
   prune(now: number): ServerMessage[] {
     const live = new Set<string>();
     for (const a of this.agents.values()) {
-      if (now - a.updatedAt < STALE_AFTER_MS) live.add(a.sessionKey);
+      const after = a.provider === 'opencode' && a.activity === 'idle' ? OPENCODE_IDLE_AFTER_MS : STALE_AFTER_MS;
+      if (now - a.updatedAt < after) live.add(a.sessionKey);
     }
     return this.removeWhere((a) => !live.has(a.sessionKey));
   }

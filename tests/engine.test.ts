@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { categorize, normalize } from '../server/adapters.ts';
-import { Engine, STALE_AFTER_MS } from '../server/engine.ts';
+import { Engine, STALE_AFTER_MS, OPENCODE_IDLE_AFTER_MS } from '../server/engine.ts';
 import type { ProviderId } from '../shared/protocol.ts';
 
 function feed(engine: Engine, provider: ProviderId, event: string, payload: object, now = 0) {
@@ -122,6 +122,14 @@ test('prune drops sessions that went silent', () => {
   feed(engine, 'claude', 'SessionStart', { session_id: 'fresh' }, STALE_AFTER_MS);
   const removed = engine.prune(STALE_AFTER_MS + 1);
   assert.deepEqual(removed, [{ type: 'remove', id: 'antigravity:old' }]);
+});
+
+test('idle OpenCode sessions expire sooner than busy ones', () => {
+  const engine = new Engine();
+  feed(engine, 'opencode', 'Stop', { session_id: 'closed' }, 0);
+  feed(engine, 'opencode', 'PreToolUse', { session_id: 'busy', tool_name: 'bash' }, 0);
+  const removed = engine.prune(OPENCODE_IDLE_AFTER_MS);
+  assert.deepEqual(removed, [{ type: 'remove', id: 'opencode:closed' }]);
 });
 
 test('a CLI launched by a Claude session joins that session island and leaves after its turn', () => {
