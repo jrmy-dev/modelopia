@@ -7,7 +7,7 @@ import copilot from '@lobehub/icons-static-svg/icons/githubcopilot.svg';
 import type { ProviderId, UsageProvider } from '../../shared/protocol.ts';
 
 // The providers' own marks, from the MIT-licensed lobe-icons set; they remain their owners' trademarks.
-const CLI_LOGOS: Record<ProviderId, string> = { claude: claudeCode, codex, antigravity };
+const CLI_LOGOS: Record<ProviderId, string> = { claude: claudeCode, codex, antigravity, copilot };
 const PLAN_LOGOS: Record<UsageProvider, string> = { claude, codex, antigravity, copilot };
 
 function logo(url: string, name: string): HTMLImageElement {

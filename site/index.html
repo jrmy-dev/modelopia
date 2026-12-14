@@ -6,7 +6,7 @@
     <title>Modelopia: your coding agents, living on little islands</title>
     <meta
       name="description"
-      content="Modelopia turns every Claude Code, Codex and Antigravity session into a tiny low-poly island you can watch. Open source, runs on localhost."
+      content="Modelopia turns every Claude Code, Codex, Antigravity and Copilot session into a tiny low-poly island you can watch. Open source, runs on localhost."
     />
     <meta name="theme-color" content="#141a33" />
     <link rel="canonical" href="https://modelopia.byjrmy.dev/" />
@@ -58,7 +58,7 @@
             </div>
             <div class="lg:pb-2">
               <p class="text-lg leading-relaxed text-mist">
-                Modelopia turns every Claude Code, Codex and Antigravity session into a tiny low-poly world you can watch.
+                Modelopia turns every Claude Code, Codex, Antigravity and Copilot session into a tiny low-poly world you can watch.
                 See who is reading, who is building, and who is waiting on you, at a glance.
               </p>
               <div class="mt-7 flex flex-wrap items-center gap-3">
@@ -413,7 +413,7 @@
                 <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">agy usage --json</code>
                 for Antigravity, and
                 <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">gh api</code>
-                for Copilot if you're signed in. Codex usage comes from local session logs.
+                for Copilot if the GitHub CLI is signed in. Codex usage comes from local session logs.
               </p>
             </li>
             <li class="reveal py-5">
@@ -524,23 +524,27 @@
           </li>
           <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50">
             <div class="flex items-center gap-3">
-              <span class="h-3 w-3 rotate-45 bg-cream/70"></span>
+              <span class="h-3 w-3 rotate-45 bg-[#8b6fd6]"></span>
               <p class="font-display text-2xl font-semibold">GitHub Copilot</p>
-              <code class="ml-auto font-mono text-xs text-cream/70">$ gh</code>
+              <code class="ml-auto font-mono text-xs text-cream/70">$ copilot</code>
             </div>
-            <p class="mt-1 text-sm text-mist">by GitHub</p>
+            <p class="mt-1 text-sm text-mist">by GitHub · CLI and VS Code agent mode</p>
             <dl class="mt-4 divide-y divide-line/60 border-t border-line/60">
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">On the island</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Nothing yet: Copilot has no hooks Modelopia can listen to, so it gets no island.</dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Copilot CLI sessions and VS Code agent sessions: every tool call, sub-agents and failed tools. Copilot has no hook for permission prompts, so it never shows the yellow <b>!</b>.</dd>
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Usage jar</dt>
                 <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Premium requests used this month out of your allowance, from <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">gh api copilot_internal/user</code>. Shows up only if the GitHub CLI is installed and signed in.</dd>
               </div>
               <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hats</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">A purple robot. The model comes from Copilot's own session log, so GPT, Claude and Gemini models keep their usual hats.</dd>
+              </div>
+              <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hooks in</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">None. Nothing is installed for Copilot.</dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90"><code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.copilot/hooks/modelopia.json</code>, a file of its own that uninstalling deletes.</dd>
               </div>
             </dl>
           </li>
@@ -623,7 +627,7 @@
                 <div class="min-w-0 flex-1 pt-1.5">
                   <p class="font-semibold">Hook up your CLIs</p>
                   <p class="mt-0.5 text-[15px] text-ink-soft">
-                    Adds lightweight hooks for Claude Code, Codex CLI and Antigravity, with a backup of each config.
+                    Adds lightweight hooks for Claude Code, Codex CLI, Antigravity and Copilot, with a backup of each config.
                   </p>
                   <div class="mt-3 flex items-center gap-3 rounded-xl bg-night py-2 pr-2 pl-4 font-mono text-sm">
                     <span class="select-none text-moss">$</span>

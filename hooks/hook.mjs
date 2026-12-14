@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Zero-dependency hook relay: node hook.mjs <claude|codex|antigravity> [eventName]
+// Zero-dependency hook relay: node hook.mjs <claude|codex|antigravity|copilot> [eventName]
 // It must never slow down or break the CLI that calls it: exit 0, short timeouts, and no stdout
 // except the neutral reply Antigravity waits for.
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
-import { basename } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
 
 const PORT = Number(process.env.MODELOPIA_PORT) || 4517;
 const STDIN_TIMEOUT_MS = 400;
@@ -50,6 +51,40 @@ function modelFromTranscript(path) {
     } finally {
       closeSync(fd);
     }
+  } catch {
+    return undefined;
+  }
+}
+
+const SESSION_ID = /^[0-9a-f-]{36}$/i;
+
+// Copilot hooks carry no model either; its own session log records the one picked and the one answering.
+function copilotModel(sessionId) {
+  if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return undefined;
+  const home = process.env.COPILOT_HOME || join(homedir(), '.copilot');
+  try {
+    const fd = openSync(join(home, 'session-state', sessionId, 'events.jsonl'), 'r');
+    try {
+      const { size } = fstatSync(fd);
+      const length = Math.min(size, TRANSCRIPT_TAIL_BYTES);
+      const buffer = Buffer.alloc(length);
+      readSync(fd, buffer, 0, length, size - length);
+      const models = [...buffer.toString('utf8').matchAll(/"(?:model|selectedModel)":"([A-Za-z0-9._:-]+)"/g)]
+        .map((match) => match[1])
+        .filter((model) => model !== 'none' && model !== 'auto');
+      return models.at(-1);
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+function parseArgs(args) {
+  if (typeof args !== 'string') return args;
+  try {
+    return JSON.parse(args);
   } catch {
     return undefined;
   }
@@ -102,6 +137,23 @@ function sanitize(raw) {
       target: shortTarget(raw.toolCall?.args),
       failed: Boolean(raw.error),
       modelName: raw.modelName,
+    };
+  }
+  if (provider === 'copilot') {
+    // The CLI sends camelCase fields, the VS Code agent snake_case ones; both leave here as snake_case.
+    const sessionId = raw.sessionId ?? raw.session_id;
+    const call = Array.isArray(raw.toolCalls) ? raw.toolCalls[0] : undefined;
+    const resultType = raw.toolResult?.resultType;
+    return {
+      host_session: hostSession,
+      session_id: sessionId,
+      project: projectName(raw.cwd),
+      tool_name: raw.toolName ?? raw.tool_name ?? call?.name,
+      target: shortTarget(parseArgs(raw.toolArgs ?? raw.tool_input ?? call?.args)),
+      failed: typeof resultType === 'string' && /fail|error/i.test(resultType),
+      agent_id: raw.agentId ?? raw.agent_id,
+      agent_type: raw.agentName ?? raw.agentType ?? raw.agent_type,
+      model: copilotModel(sessionId),
     };
   }
   return {

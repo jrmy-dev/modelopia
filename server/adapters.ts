@@ -53,15 +53,29 @@ const HOOK_STYLE_KINDS: Record<string, EventKind> = {
 
 const NEEDS_USER_NOTIFICATIONS = new Set(['permission_prompt', 'elicitation_dialog']);
 
-/** Claude Code and Codex CLI share the same snake_case hook payload shape. */
+// The Copilot CLI names its hooks in camelCase; the VS Code agent already uses the names above.
+const COPILOT_EVENTS: Record<string, string> = {
+  sessionStart: 'SessionStart',
+  sessionEnd: 'SessionEnd',
+  userPromptSubmitted: 'UserPromptSubmit',
+  preToolUse: 'PreToolUse',
+  postToolUse: 'PostToolUse',
+  errorOccurred: 'PostToolUseFailure',
+  agentStop: 'Stop',
+  subagentStart: 'SubagentStart',
+  subagentStop: 'SubagentStop',
+};
+
+/** Claude Code and Codex CLI share the same snake_case hook payload shape; the relay brings Copilot's to it. */
 function normalizeHookStyle(
   provider: ProviderId,
   event: string | undefined,
   p: Record<string, unknown>,
 ): NormalizedEvent[] {
   const sessionId = str(p.session_id, 200);
-  const name = event ?? str(p.hook_event_name, 80);
+  let name = event ?? str(p.hook_event_name, 80);
   if (!sessionId || !name) return [];
+  if (provider === 'copilot') name = COPILOT_EVENTS[name] ?? name;
 
   let kind = HOOK_STYLE_KINDS[name];
   if (name === 'Notification' && NEEDS_USER_NOTIFICATIONS.has(str(p.notification_type, 40) ?? '')) {
@@ -70,9 +84,12 @@ function normalizeHookStyle(
   if (!kind) return [];
   // A tool the user interrupted did not fail.
   if (kind === 'tool.error' && p.is_interrupt === true) kind = 'tool.end';
+  if (kind === 'tool.end' && p.failed === true) kind = 'tool.error';
 
   const agentId = str(p.agent_id, 100);
   if ((kind === 'subagent.start' || kind === 'subagent.stop') && !agentId) return [];
+  // Copilot also fires these for its sub-agents; they say nothing about the session's own turn.
+  if (provider === 'copilot' && agentId && (kind === 'prompt' || kind === 'turn.end')) return [];
 
   return [
     {
