@@ -28,6 +28,10 @@ function resetLabel(window: UsageWindow): string {
   if (!window.resetsAt) return '';
   const minutes = Math.max(0, Math.round((window.resetsAt - Date.now()) / 60_000));
   if (minutes >= 48 * 60) return ` · ${Math.round(minutes / 1440)}d`;
+  if (minutes >= 24 * 60) {
+    const hours = Math.floor((minutes - 1440) / 60);
+    return ` · 1d${hours ? `${hours}h` : ''}`;
+  }
   return minutes >= 60 ? ` · ${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}` : ` · ${minutes}m`;
 }
 

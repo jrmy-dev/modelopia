@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+// Sky bodies and clouds float far from the islands, and the fire makes its own light.
+const UNSHADOWED = new Set(['cloud', 'sun', 'moon', 'flame']);
+
 /** The Blender-built model library; every asset is cloned by name. */
 export class Assets {
   private library: THREE.Object3D;
@@ -19,6 +22,13 @@ export class Assets {
     if (!source) throw new Error(`Missing model "${name}" in models.glb`);
     const copy = source.clone(true);
     copy.position.set(0, 0, 0);
+    if (!UNSHADOWED.has(name)) {
+      copy.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return;
+        node.castShadow = !(node.material as THREE.Material).transparent;
+        node.receiveShadow = true;
+      });
+    }
     return copy;
   }
 }
@@ -45,7 +55,7 @@ export function makeLabel(text: string, background: string, color = '#2b3440'): 
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false }));
   const height = 0.34;
   sprite.scale.set((height * canvas.width) / canvas.height, height, 1);
   return sprite;

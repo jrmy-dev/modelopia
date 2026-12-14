@@ -252,7 +252,7 @@ export class Character {
       return;
     }
     if (!this.thought) {
-      this.thought = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
+      this.thought = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false }));
       this.root.add(this.thought);
     }
     const frames = thoughts();
