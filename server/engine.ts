@@ -1,0 +1,147 @@
+import type { AgentState, NormalizedEvent, ProviderId, ServerMessage } from '../shared/protocol.ts';
+import { categorize } from './adapters.ts';
+
+// Antigravity has no session-end hook and any CLI can crash, so silent agents are dropped.
+export const STALE_AFTER_MS = 30 * 60 * 1000;
+
+export class Engine {
+  private agents = new Map<string, AgentState>();
+  /** Group → the attended session that owns it. */
+  private owners = new Map<string, NonNullable<NormalizedEvent['host']>>();
+
+  snapshot(): AgentState[] {
+    return [...this.agents.values()];
+  }
+
+  apply(e: NormalizedEvent, now: number): ServerMessage[] {
+    const ownKey = `${e.provider}:${e.sessionId}`;
+    if (e.group && e.attended) this.owners.set(e.group, { provider: e.provider, sessionId: e.sessionId });
+    const owner = e.group && !e.attended ? this.owners.get(e.group) : undefined;
+    const host = e.host ?? owner;
+    const hostKey = host ? `${host.provider}:${host.sessionId}` : undefined;
+    // A session launched by another agent is a guest: it lives on its host's island.
+    const sessionKey = hostKey ?? ownKey;
+    const ownAgents = (a: AgentState) => a.id === ownKey || a.id.startsWith(`${ownKey}:`);
+
+    if (e.kind === 'session.end') {
+      return this.removeWhere((a) => ownAgents(a) || a.sessionKey === ownKey);
+    }
+
+    const subId = e.agentId ? `${ownKey}:${e.agentId}` : undefined;
+    if (e.kind === 'subagent.stop') {
+      return subId ? this.removeWhere((a) => a.id === subId) : [];
+    }
+
+    const out: ServerMessage[] = [];
+    // Sessions started before the server was running still deserve an island.
+    if (host && hostKey) this.ensure(hostKey, hostKey, host.provider, now, out);
+    const main = this.ensure(ownKey, sessionKey, e.provider, now, out, hostKey);
+    const agent = subId ? this.ensure(subId, sessionKey, e.provider, now, out, ownKey, e.agentType) : main;
+
+    // A delegated run is a single turn, and not every CLI reports its session end.
+    if (hostKey && e.kind === 'turn.end') {
+      return [...out, ...this.removeWhere(ownAgents)];
+    }
+
+    // A guest inherits its host's environment, so the pid it reports is not its own.
+    if (e.pid && !hostKey) main.pid = e.pid;
+    if (!subId) {
+      if (e.model) agent.model = e.model;
+      if (e.project && !hostKey) agent.project = e.project;
+    }
+
+    switch (e.kind) {
+      case 'session.start':
+        agent.activity = hostKey ? 'thinking' : 'idle';
+        break;
+      case 'tool.error':
+        agent.failedAt = now;
+      // A failed call ends like any other: back to thinking.
+      // falls through
+      case 'prompt':
+      case 'subagent.start':
+      case 'tool.end':
+        agent.activity = 'thinking';
+        agent.tool = undefined;
+        agent.target = undefined;
+        agent.needsUser = false;
+        break;
+      case 'tool.start':
+        agent.activity = categorize(e.tool);
+        agent.tool = e.tool;
+        agent.target = e.target;
+        agent.needsUser = false;
+        break;
+      case 'needs-user':
+        agent.needsUser = true;
+        break;
+      case 'turn.end':
+        agent.activity = 'idle';
+        agent.tool = undefined;
+        agent.target = undefined;
+        agent.needsUser = false;
+        break;
+    }
+
+    agent.updatedAt = now;
+    if (!out.some((m) => m.type === 'agent' && m.agent === agent)) {
+      out.push({ type: 'agent', agent });
+    }
+    return out;
+  }
+
+  prune(now: number): ServerMessage[] {
+    const live = new Set<string>();
+    for (const a of this.agents.values()) {
+      if (now - a.updatedAt < STALE_AFTER_MS) live.add(a.sessionKey);
+    }
+    return this.removeWhere((a) => !live.has(a.sessionKey));
+  }
+
+  /** Drops the sessions whose CLI process is gone (a closed terminal sends no session end). */
+  reap(isAlive: (pid: number) => boolean): ServerMessage[] {
+    const dead = new Set<string>();
+    for (const a of this.agents.values()) {
+      if (a.pid !== undefined && !isAlive(a.pid)) dead.add(a.sessionKey);
+    }
+    return dead.size ? this.removeWhere((a) => dead.has(a.sessionKey)) : [];
+  }
+
+  private ensure(
+    id: string,
+    sessionKey: string,
+    provider: ProviderId,
+    now: number,
+    out: ServerMessage[],
+    parentId?: string,
+    agentType?: string,
+  ): AgentState {
+    let agent = this.agents.get(id);
+    if (!agent) {
+      agent = {
+        id,
+        sessionKey,
+        provider,
+        parentId,
+        agentType,
+        activity: parentId ? 'thinking' : 'idle',
+        needsUser: false,
+        updatedAt: now,
+      };
+      this.agents.set(id, agent);
+      out.push({ type: 'agent', agent });
+    }
+    return agent;
+  }
+
+  private removeWhere(match: (a: AgentState) => boolean): ServerMessage[] {
+    const out: ServerMessage[] = [];
+    for (const a of [...this.agents.values()]) {
+      if (match(a)) {
+        this.agents.delete(a.id);
+        out.push({ type: 'remove', id: a.id });
+      }
+    }
+    return out;
+  }
+}
