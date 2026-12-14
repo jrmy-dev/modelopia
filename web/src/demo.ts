@@ -127,6 +127,7 @@ const STYLE = `
   width: 100%; border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 700;
   font-size: 13px; color: inherit; cursor: pointer; text-align: left;
 }
+#playground:not(.closed) .pg-toggle::after { content: '✕'; float: right; opacity: 0.6; }
 #playground h2 { margin: 8px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.65; }
 #playground select, #playground button.pg-btn {
   font: inherit; color: inherit; border-radius: 7px; border: 1px solid rgb(0 0 0 / 0.12);
@@ -138,6 +139,9 @@ const STYLE = `
 #playground .pg-primary { width: 100%; background: #4f8cff; border-color: #4f8cff; color: #fff; font-weight: 700; }
 #playground .pg-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 #playground p { margin: 6px 0 0; font-size: 11px; opacity: 0.7; }
+/* The inspector opens below the folded Try it button, never under it. */
+body.demo #inspector { top: 64px; max-height: calc(100vh - 170px); }
+@media (max-width: 600px) { body.demo #inspector { max-height: 45vh; } }
 body.night #playground { background: rgb(22 28 44 / 0.78); box-shadow: 0 6px 20px rgb(0 0 0 / 0.35); }
 body.night #playground select, body.night #playground button.pg-btn:not(.pg-primary) {
   background: rgb(255 255 255 / 0.1); border-color: rgb(255 255 255 / 0.15);
@@ -234,7 +238,18 @@ function createPlayground(sessions: Map<string, SimSession>, spawn: (provider: P
     panel.classList.toggle('closed', !open);
     toggle.setAttribute('aria-expanded', String(open));
   };
-  toggle.addEventListener('click', () => setOpen(panel.classList.contains('closed')));
+  // One card at a time: opening the panel closes the inspector, and an agent's card folds the panel.
+  const inspector = document.getElementById('inspector');
+  toggle.addEventListener('click', () => {
+    const opening = panel.classList.contains('closed');
+    if (opening) inspector?.querySelector<HTMLButtonElement>('header button')?.click();
+    setOpen(opening);
+  });
+  if (inspector) {
+    new MutationObserver(() => {
+      if (!inspector.hidden) setOpen(false);
+    }).observe(inspector, { attributes: true, attributeFilter: ['hidden'] });
+  }
   // A small frame, like the landing page's, starts folded so the islands stay visible.
   setOpen(innerWidth >= 900 && innerHeight >= 600);
   document.body.append(panel);

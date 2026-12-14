@@ -423,6 +423,28 @@
           gap: 4px;
         }
       }
+      @media (max-width: 600px) {
+        .chip {
+          min-width: 0;
+        }
+        /* Popovers centre on the dock rather than their chip, so the edge ones stay on screen. */
+        .chip,
+        .chip.gear {
+          position: static;
+        }
+        .popover,
+        .chip.gear > .popover {
+          left: 50%;
+          right: auto;
+          transform: translateX(-50%);
+          width: min(240px, calc(100vw - 40px));
+        }
+        #inspector {
+          left: 14px;
+          width: auto;
+          max-height: 45vh;
+        }
+      }
     </style>
   </head>
   <body>
