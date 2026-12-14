@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Modelopia: your coding agents, living on little islands</title>
+    <meta
+      name="description"
+      content="Modelopia turns every Claude Code, Codex and Antigravity session into a tiny low-poly island you can watch. Open source, runs on localhost."
+    />
+    <meta name="theme-color" content="#141a33" />
+    <link rel="canonical" href="https://modelopia.byjrmy.dev/" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://modelopia.byjrmy.dev/" />
+    <meta property="og:title" content="Modelopia" />
+    <meta property="og:description" content="Your coding agents, living on little islands. Open source, runs on localhost." />
+    <meta property="og:image" content="https://modelopia.byjrmy.dev/og.jpg" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body class="min-h-screen">
+    <header class="sticky top-0 z-30 border-b border-line/60 bg-night/85 backdrop-blur">
+      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+        <a href="#" class="flex items-center gap-2.5">
+          <svg viewBox="0 0 32 32" class="h-8 w-8" aria-hidden="true">
+            <polygon points="4,14 16,9 28,14 16,18" fill="#8fae7e" />
+            <polygon points="4,14 16,18 16,21 4,16" fill="#4f7350" />
+            <polygon points="28,14 16,18 16,21 28,16" fill="#6b8f63" />
+            <polygon points="4,16 16,21 12,27" fill="#b85a31" />
+            <polygon points="28,16 16,21 12,27 20,29" fill="#d9774b" />
+            <polygon points="14,12 16,4 18,12" fill="#f3c250" />
+          </svg>
+          <span class="font-display text-xl font-semibold tracking-tight">Modelopia</span>
+        </a>
+        <nav class="hidden items-center gap-7 text-sm text-mist md:flex">
+          <a href="#legend" class="transition-colors duration-150 hover:text-cream">What you see</a>
+          <a href="#how" class="transition-colors duration-150 hover:text-cream">How it works</a>
+          <a href="#privacy" class="transition-colors duration-150 hover:text-cream">Privacy</a>
+          <a href="#start" class="transition-colors duration-150 hover:text-cream">Quick start</a>
+        </nav>
+        <a
+          href="https://github.com/jrmy-dev/modelopia"
+          class="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-night-2 px-4 py-2 text-sm font-medium transition-colors duration-150 hover:border-mist hover:bg-night-3"
+        >
+          <svg viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" /></svg>
+          GitHub
+        </a>
+      </div>
+    </header>
+
+    <main>
+      <section class="relative overflow-hidden">
+        <div class="mx-auto max-w-6xl px-5 pt-14 sm:px-8 sm:pt-20">
+          <div class="grid items-end gap-10 lg:grid-cols-[1.25fr_1fr]">
+            <div>
+              <p class="mb-5 font-mono text-sm text-moss">open source · MIT · runs on localhost</p>
+              <h1 class="font-display text-5xl font-semibold leading-[1.02] tracking-tight text-balance sm:text-6xl lg:text-7xl">
+                Your coding agents deserve a little island.
+              </h1>
+            </div>
+            <div class="lg:pb-2">
+              <p class="text-lg leading-relaxed text-mist">
+                Modelopia turns every Claude Code, Codex and Antigravity session into a tiny low-poly world you can watch.
+                See who is reading, who is building, and who is waiting on you, at a glance.
+              </p>
+              <div class="mt-7 flex flex-wrap items-center gap-3">
+                <a
+                  href="https://github.com/jrmy-dev/modelopia"
+                  class="group inline-flex items-center gap-2.5 whitespace-nowrap rounded-xl bg-clay px-5 py-3 font-display text-lg font-semibold text-night shadow-[0_4px_0_0_var(--color-clay-deep)] transition-[transform,box-shadow,background-color] duration-150 ease-out hover:bg-[#e3855a] active:translate-y-1 active:shadow-[0_0_0_0_var(--color-clay-deep)]"
+                >
+                  <svg viewBox="0 0 24 24" class="h-5 w-5 fill-night/0 transition-colors duration-150 group-hover:fill-night" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" /></svg>
+                  Star on GitHub
+                </a>
+                <a
+                  href="#start"
+                  class="inline-flex items-center gap-2 whitespace-nowrap rounded-xl px-4 py-3 font-medium text-cream transition-colors duration-150 hover:bg-night-2"
+                >
+                  Read the quick start
+                  <svg viewBox="0 0 24 24" class="h-4 w-4 opacity-70" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg>
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-10 flex max-w-full items-center gap-3 overflow-hidden rounded-xl border border-line bg-night-2 py-2 pr-2 pl-4 font-mono text-sm sm:w-fit">
+            <span class="select-none text-moss">$</span>
+            <code class="min-w-0 truncate text-cream">npm install &amp;&amp; npm run hooks install &amp;&amp; npm run dev</code>
+            <button
+              type="button"
+              data-copy="npm install &amp;&amp; npm run hooks install &amp;&amp; npm run dev"
+              aria-label="Copy the install command"
+              class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 font-sans text-xs font-medium text-mist transition-colors duration-150 hover:bg-night-3 hover:text-cream active:scale-[0.97]"
+            >
+              <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+              <svg viewBox="0 0 24 24" class="hidden h-3.5 w-3.5 text-glow" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+              <span>Copy</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="relative mx-auto mt-12 max-w-7xl px-3 sm:px-6">
+          <div class="relative aspect-[4/5] overflow-hidden rounded-[28px] border border-line/70 bg-[linear-gradient(#8ecbff_0%,#cfeaff_55%,#fff3dc_100%)] sm:aspect-[16/9]">
+            <iframe
+              id="demo"
+              src="/demo/?embed=1"
+              title="Live Modelopia demo with simulated coding sessions"
+              class="pointer-events-none absolute inset-0 h-full w-full"
+            ></iframe>
+            <span class="absolute top-4 right-4 hidden rounded-full sm:block bg-night/80 px-3 py-1 font-mono text-xs text-cream backdrop-blur">
+              live demo · simulated sessions
+            </span>
+          </div>
+          <div class="mt-4 flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
+            <p class="text-center text-sm text-mist sm:text-left">
+              Everything above runs in your browser on made-up sessions. The real thing listens to your own CLIs, on your
+              own machine.
+            </p>
+            <div class="flex shrink-0 gap-2">
+              <button
+                id="demo-play"
+                type="button"
+                class="inline-flex items-center gap-2 rounded-full border border-line bg-night-2 px-4 py-2 text-sm font-medium text-cream transition-colors duration-150 hover:bg-night-3"
+              >
+                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9" /><path d="M3 4v5h5" /></svg>
+                Spin it around
+              </button>
+              <a
+                href="/demo/"
+                class="inline-flex items-center gap-2 rounded-full border border-line bg-night-2 px-4 py-2 text-sm font-medium text-cream transition-colors duration-150 hover:bg-night-3"
+              >
+                Full screen
+                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="legend" class="mt-24 bg-cream text-ink sm:mt-32">
+        <div class="mx-auto max-w-6xl px-5 py-20 sm:px-8 sm:py-28">
+          <div class="max-w-2xl">
+            <h2 class="font-display text-4xl font-semibold tracking-tight sm:text-5xl">What you're looking at</h2>
+            <p class="mt-4 text-lg leading-relaxed text-ink-soft">
+              Every coding session gets its own island, named after its project. Learn four stations, four signals and a
+              couple of hats, and you can read the whole sky in a second.
+            </p>
+          </div>
+
+          <div class="mt-14">
+            <h3 class="font-display text-2xl font-semibold">Stations</h3>
+            <p class="mt-1 text-ink-soft">The agent walks to wherever its current tool call happens.</p>
+            <ol class="mt-7 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-cream-2 bg-cream-2 sm:grid-cols-2 lg:grid-cols-4">
+              <li class="flex flex-col bg-cream p-6">
+                <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-moss-deep">
+                  <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></svg>
+                </div>
+                <p class="mt-5 font-display text-xl font-semibold">Library</p>
+                <p class="mt-1 text-[15px] leading-relaxed text-ink-soft">Reading files and scanning the codebase.</p>
+                <p class="mt-auto pt-5 font-mono text-xs text-ink-soft">Read · Grep · Glob</p>
+              </li>
+              <li class="flex flex-col bg-cream p-6">
+                <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-clay-deep">
+                  <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9" /><path d="m18 15 4-4" /><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5" /></svg>
+                </div>
+                <p class="mt-5 font-display text-xl font-semibold">Workshop</p>
+                <p class="mt-1 text-[15px] leading-relaxed text-ink-soft">Writing and editing code.</p>
+                <p class="mt-auto pt-5 font-mono text-xs text-ink-soft">Edit · Write · Patch</p>
+              </li>
+              <li class="flex flex-col bg-cream p-6">
+                <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-night-3">
+                  <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5" /><line x1="12" x2="20" y1="19" y2="19" /></svg>
+                </div>
+                <p class="mt-5 font-display text-xl font-semibold">Console</p>
+                <p class="mt-1 text-[15px] leading-relaxed text-ink-soft">Running shell commands, tests and builds.</p>
+                <p class="mt-auto pt-5 font-mono text-xs text-ink-soft">Bash · Shell</p>
+              </li>
+              <li class="flex flex-col bg-cream p-6">
+                <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-[#5b6bb0]">
+                  <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.065 12.493-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.265l13.504-4.44" /><path d="m13.56 11.747 4.332-.924" /><path d="m16 21-3.105-6.21" /><path d="M16.485 5.94a2 2 0 0 1 1.455-2.425l1.09-.272a1 1 0 0 1 1.212.727l1.515 6.06a1 1 0 0 1-.727 1.213l-1.09.272a2 2 0 0 1-2.425-1.455z" /><path d="m6.158 8.633 1.114 4.456" /><path d="m8 21 3.105-6.21" /><circle cx="12" cy="13" r="2" /></svg>
+                </div>
+                <p class="mt-5 font-display text-xl font-semibold">Observatory</p>
+                <p class="mt-1 text-[15px] leading-relaxed text-ink-soft">Searching and fetching from the web.</p>
+                <p class="mt-auto pt-5 font-mono text-xs text-ink-soft">WebSearch · WebFetch</p>
+              </li>
+            </ol>
+          </div>
+
+          <div class="mt-20 grid items-center gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
+            <div class="overflow-hidden rounded-3xl bg-night">
+              <img
+                src="/island.png"
+                alt="A single Modelopia island up close: a Fable agent in its wizard hat by the campfire, helpers parachuting in."
+                width="920"
+                height="690"
+                loading="lazy"
+                class="block aspect-[4/3] w-full object-cover"
+              />
+            </div>
+            <div>
+              <h3 class="font-display text-2xl font-semibold">Signals over their heads</h3>
+              <p class="mt-1 text-ink-soft">Glance up, know whether you're needed.</p>
+              <ul class="mt-8 divide-y divide-cream-2 border-y border-cream-2">
+                <li class="flex gap-5 py-5">
+                  <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ink">
+                    <span class="flex gap-1">
+                      <span class="h-1.5 w-1.5 rounded-full bg-cream"></span>
+                      <span class="h-1.5 w-1.5 rounded-full bg-cream"></span>
+                      <span class="h-1.5 w-1.5 rounded-full bg-cream"></span>
+                    </span>
+                  </div>
+                  <div>
+                    <p class="font-semibold">Thinking dots</p>
+                    <p class="text-[15px] text-ink-soft">The model is reasoning. Nothing for you to do.</p>
+                  </div>
+                </li>
+                <li class="flex gap-5 py-5">
+                  <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ember">
+                    <span class="font-display text-2xl font-bold text-ink">!</span>
+                  </div>
+                  <div>
+                    <p class="font-semibold">Yellow “!”</p>
+                    <p class="text-[15px] text-ink-soft">It's waiting on you: a permission prompt or a question. Go answer it.</p>
+                  </div>
+                </li>
+                <li class="flex gap-5 py-5">
+                  <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ink-soft/20">
+                    <svg viewBox="0 0 24 24" class="h-7 w-7" aria-hidden="true">
+                      <polygon points="6,14 9,9 13,10 12,15" fill="#8a8597" />
+                      <polygon points="12,15 13,10 17,8 19,13" fill="#a7a2b3" />
+                      <polygon points="6,14 12,15 19,13 15,18 8,18" fill="#6f6a7e" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p class="font-semibold">Puff of smoke</p>
+                    <p class="text-[15px] text-ink-soft">A tool call just failed. The agent usually shakes it off.</p>
+                  </div>
+                </li>
+                <li class="flex gap-5 py-5">
+                  <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-moss">
+                    <svg viewBox="0 0 24 24" class="h-6 w-6" aria-hidden="true">
+                      <path d="M12 3c-4 0-7 3-7 6h14c0-3-3-6-7-6Z" fill="#f6eedf" />
+                      <path d="M5 9l7 9 7-9" stroke="#f6eedf" stroke-width="1.3" fill="none" />
+                      <rect x="10.5" y="17" width="3" height="3.5" rx="1" fill="#24223a" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p class="font-semibold">Parachutes &amp; the campfire</p>
+                    <p class="text-[15px] text-ink-soft">
+                      Spawned sub-agents parachute in to help, then hop into the campfire when their job is done.
+                    </p>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="mt-20 grid gap-12 lg:grid-cols-2 lg:gap-16">
+            <div>
+              <h3 class="font-display text-2xl font-semibold">Head shape = who made the model</h3>
+              <p class="mt-1 text-ink-soft">Tell labs apart from across the sky.</p>
+              <div class="mt-7 grid grid-cols-3 gap-4">
+                <div class="flex flex-col items-center rounded-2xl bg-cream-2/60 px-3 py-6">
+                  <svg viewBox="0 0 48 48" class="h-14 w-14" aria-hidden="true">
+                    <polygon points="24,6 40,15 40,33 24,42 8,33 8,15" fill="#d9774b" />
+                    <polygon points="24,6 40,15 24,24 8,15" fill="#e8956c" />
+                    <circle cx="19" cy="27" r="2" fill="#24223a" />
+                    <circle cx="29" cy="27" r="2" fill="#24223a" />
+                  </svg>
+                  <p class="mt-3 font-display text-lg font-semibold">Claude</p>
+                </div>
+                <div class="flex flex-col items-center rounded-2xl bg-cream-2/60 px-3 py-6">
+                  <svg viewBox="0 0 48 48" class="h-14 w-14" aria-hidden="true">
+                    <rect x="9" y="9" width="30" height="30" rx="9" fill="#4f7350" />
+                    <rect x="9" y="9" width="30" height="12" rx="6" fill="#6b8f63" />
+                    <circle cx="19" cy="26" r="2" fill="#f6eedf" />
+                    <circle cx="29" cy="26" r="2" fill="#f6eedf" />
+                  </svg>
+                  <p class="mt-3 font-display text-lg font-semibold">GPT</p>
+                </div>
+                <div class="flex flex-col items-center rounded-2xl bg-cream-2/60 px-3 py-6">
+                  <svg viewBox="0 0 48 48" class="h-14 w-14" aria-hidden="true">
+                    <polygon points="24,4 36,24 24,44 12,24" fill="#5b6bb0" />
+                    <polygon points="24,4 36,24 24,24" fill="#7a89c9" />
+                    <circle cx="20" cy="26" r="1.8" fill="#f6eedf" />
+                    <circle cx="28" cy="26" r="1.8" fill="#f6eedf" />
+                  </svg>
+                  <p class="mt-3 font-display text-lg font-semibold">Gemini</p>
+                </div>
+              </div>
+            </div>
+            <div>
+              <h3 class="font-display text-2xl font-semibold">Accessory = which model line</h3>
+              <p class="mt-1 text-ink-soft">Same lab, different hat. Spot the big model from the quick one.</p>
+              <ul class="mt-7 flex flex-wrap gap-2.5">
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Wizard hat <span class="text-ink-soft">· Fable</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Wreath <span class="text-ink-soft">· Opus</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Beret <span class="text-ink-soft">· Sonnet</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Sprout <span class="text-ink-soft">· Haiku</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Crown <span class="text-ink-soft">· GPT</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Propeller <span class="text-ink-soft">· GPT mini</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Headphones <span class="text-ink-soft">· Codex</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Saturn ring <span class="text-ink-soft">· Gemini Pro</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium">Bolt <span class="text-ink-soft">· Flash</span></li>
+                <li class="rounded-full px-4 py-2 text-ink-soft">…and more</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="how" class="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-32">
+        <div class="max-w-2xl">
+          <h2 class="font-display text-4xl font-semibold tracking-tight sm:text-5xl">How it works</h2>
+          <p class="mt-4 text-lg leading-relaxed text-mist">
+            A tiny hook in your CLI reports each event to a server on your own machine, which streams it to the islands in
+            your browser. Four hops, all local.
+          </p>
+        </div>
+
+        <ol class="mt-14 flex flex-col items-stretch gap-3 lg:flex-row lg:items-center lg:gap-0">
+          <li class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 lg:min-h-[176px]">
+            <p class="font-mono text-xs text-mist">in your terminal</p>
+            <p class="mt-2 font-display text-xl font-semibold">CLI hook</p>
+            <p class="mt-1 text-sm leading-relaxed text-mist">Fires on every tool call, prompt and stop event.</p>
+            <code class="mt-auto pt-4 font-mono text-[13px] text-glow">hooks/hook.mjs</code>
+          </li>
+          <li aria-hidden="true" class="flex items-center justify-center lg:w-12">
+            <svg viewBox="0 0 24 24" class="h-5 w-5 text-moss lg:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg>
+            <svg viewBox="0 0 24 24" class="hidden h-5 w-5 text-moss lg:block" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+          </li>
+          <li class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 lg:min-h-[176px]">
+            <p class="font-mono text-xs text-mist">local process</p>
+            <p class="mt-2 font-display text-xl font-semibold">Local server</p>
+            <p class="mt-1 text-sm leading-relaxed text-mist">Keeps session state and plan usage.</p>
+            <code class="mt-auto pt-4 font-mono text-[13px] text-glow">127.0.0.1:4517</code>
+          </li>
+          <li aria-hidden="true" class="flex items-center justify-center lg:w-12">
+            <svg viewBox="0 0 24 24" class="h-5 w-5 text-moss lg:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg>
+            <svg viewBox="0 0 24 24" class="hidden h-5 w-5 text-moss lg:block" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+          </li>
+          <li class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 lg:min-h-[176px]">
+            <p class="font-mono text-xs text-mist">live stream</p>
+            <p class="mt-2 font-display text-xl font-semibold">WebSocket</p>
+            <p class="mt-1 text-sm leading-relaxed text-mist">Pushes each event the moment it lands.</p>
+            <code class="mt-auto pt-4 font-mono text-[13px] text-glow">ws://127.0.0.1:4517/ws</code>
+          </li>
+          <li aria-hidden="true" class="flex items-center justify-center lg:w-12">
+            <svg viewBox="0 0 24 24" class="h-5 w-5 text-moss lg:hidden" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14" /><path d="m19 12-7 7-7-7" /></svg>
+            <svg viewBox="0 0 24 24" class="hidden h-5 w-5 text-moss lg:block" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+          </li>
+          <li class="flex min-w-0 flex-1 flex-col rounded-2xl border border-line bg-night-2 p-5 lg:min-h-[176px]">
+            <p class="font-mono text-xs text-mist">your browser</p>
+            <p class="mt-2 font-display text-xl font-semibold">The islands</p>
+            <p class="mt-1 text-sm leading-relaxed text-mist">A low-poly world rendered in real time.</p>
+            <code class="mt-auto pt-4 font-mono text-[13px] text-glow">three.js</code>
+          </li>
+        </ol>
+
+        <div class="mt-6 flex flex-col gap-2 rounded-2xl border border-dashed border-line px-5 py-4 text-sm text-mist sm:flex-row sm:items-center sm:justify-between">
+          <span><span class="font-semibold text-cream">Your machine</span>: every box above runs here.</span>
+          <span class="font-mono text-xs">no account · no cloud backend · listens on 127.0.0.1 only</span>
+        </div>
+
+        <div class="mt-16 grid gap-10 sm:grid-cols-2">
+          <div>
+            <h3 class="font-display text-xl font-semibold">Hooks that stay out of the way</h3>
+            <p class="mt-2 leading-relaxed text-mist">
+              The hook has no dependencies and gives up after a few hundred milliseconds. If the server isn't running, it
+              quietly does nothing: it can't slow down or break your CLI.
+            </p>
+          </div>
+          <div>
+            <h3 class="font-display text-xl font-semibold">One island per session</h3>
+            <p class="mt-2 leading-relaxed text-mist">
+              Start a session and an island rises, named after its project. Run three agents in three repos and you get an
+              archipelago.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy" class="border-y border-line/60 bg-night-2">
+        <div class="mx-auto grid max-w-6xl gap-12 px-5 py-24 sm:px-8 sm:py-28 lg:grid-cols-[1.2fr_1fr] lg:gap-20">
+          <div>
+            <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-moss-deep">
+              <svg viewBox="0 0 24 24" class="h-5 w-5 text-cream" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+            </div>
+            <h2 class="mt-6 font-display text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
+              Your code never leaves <span class="font-mono text-[0.8em] text-glow">127.0.0.1</span>
+            </h2>
+            <p class="mt-5 max-w-xl text-lg leading-relaxed text-mist">
+              Modelopia is local-first by design. The server only listens on localhost, the islands render in your own
+              browser, and there's no account, no cloud backend and no telemetry of its own.
+            </p>
+          </div>
+          <ul class="self-end divide-y divide-line/70 border-y border-line/70">
+            <li class="py-5">
+              <p class="font-semibold">Your code and events stay put</p>
+              <p class="mt-1 text-[15px] leading-relaxed text-mist">Hook to server to browser, all on your machine. Nothing is uploaded anywhere.</p>
+            </li>
+            <li class="py-5">
+              <p class="font-semibold">Usage jars ask the CLIs you already use</p>
+              <p class="mt-1 text-[15px] leading-relaxed text-mist">
+                To fill the jars it calls the official tools: a one-word Haiku prompt via
+                <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">claude -p</code>
+                for Claude limits (a tiny bit of your plan; turn it off with
+                <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">MODELOPIA_CLAUDE_POLL=off</code>),
+                <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">agy usage --json</code>
+                for Antigravity, and
+                <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">gh api</code>
+                for Copilot if you're signed in. Codex usage comes from local session logs.
+              </p>
+            </li>
+            <li class="py-5">
+              <p class="font-semibold">Read every line</p>
+              <p class="mt-1 text-[15px] leading-relaxed text-mist">MIT-licensed and small enough to audit over a coffee.</p>
+            </li>
+            <li class="py-5">
+              <p class="font-semibold">Leave cleanly</p>
+              <p class="mt-1 text-[15px] leading-relaxed text-mist">
+                <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">npm run hooks uninstall</code>
+                removes every hook it added and restores your previous status line.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="mx-auto max-w-6xl px-5 py-24 sm:px-8 sm:py-28">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <h2 class="font-display text-4xl font-semibold tracking-tight sm:text-5xl">Works with your agents</h2>
+          <p class="max-w-sm text-mist">Mix them freely: each session gets its own island, whatever CLI it came from.</p>
+        </div>
+        <ul class="mt-12 grid gap-4 md:grid-cols-3">
+          <li class="flex flex-col rounded-2xl border border-line bg-night-2 p-6">
+            <div class="flex items-center gap-3">
+              <span class="h-3 w-3 rotate-45 bg-clay"></span>
+              <p class="font-display text-2xl font-semibold">Claude Code</p>
+            </div>
+            <p class="mt-2 text-sm text-mist">by Anthropic</p>
+            <p class="mt-6 text-[15px] leading-relaxed text-mist">Tool calls, sub-agents and permission prompts all show up on the island.</p>
+            <code class="mt-auto pt-6 font-mono text-xs text-cream/80">$ claude</code>
+          </li>
+          <li class="flex flex-col rounded-2xl border border-line bg-night-2 p-6">
+            <div class="flex items-center gap-3">
+              <span class="h-3 w-3 rotate-45 bg-moss"></span>
+              <p class="font-display text-2xl font-semibold">Codex CLI</p>
+            </div>
+            <p class="mt-2 text-sm text-mist">by OpenAI</p>
+            <p class="mt-6 text-[15px] leading-relaxed text-mist">Every command and patch walks the agent to the right station.</p>
+            <code class="mt-auto pt-6 font-mono text-xs text-cream/80">$ codex</code>
+          </li>
+          <li class="flex flex-col rounded-2xl border border-line bg-night-2 p-6">
+            <div class="flex items-center gap-3">
+              <span class="h-3 w-3 rotate-45 bg-[#7a89c9]"></span>
+              <p class="font-display text-2xl font-semibold">Antigravity</p>
+            </div>
+            <p class="mt-2 text-sm text-mist">by Google</p>
+            <p class="mt-6 text-[15px] leading-relaxed text-mist">Gemini agents get their own heads and hats, same as everyone else.</p>
+            <code class="mt-auto pt-6 font-mono text-xs text-cream/80">$ agy</code>
+          </li>
+        </ul>
+      </section>
+
+      <section id="start" class="bg-cream text-ink">
+        <div class="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-14 px-5 py-24 sm:px-8 sm:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:gap-20">
+          <div class="min-w-0">
+            <h2 class="font-display text-4xl font-semibold tracking-tight sm:text-5xl">Up and floating in a minute</h2>
+            <p class="mt-4 text-lg leading-relaxed text-ink-soft">
+              Clone the repo, run three commands, then start a coding session as usual. Your first island rises as soon as
+              the agent makes its first move. You need Node.js 24 or later.
+            </p>
+            <div class="mt-10 rounded-2xl bg-cream-2/70 p-6">
+              <p class="font-display text-xl font-semibold">No CLI handy?</p>
+              <p class="mt-1 text-[15px] leading-relaxed text-ink-soft">
+                Simulate a few sessions to see the islands come alive. Add
+                <code class="font-mono text-ink">--swarm 50</code> for a big multi-agent workflow.
+              </p>
+              <div class="mt-4 space-y-2">
+                <div class="flex items-center gap-3 rounded-xl bg-night py-2 pr-2 pl-4 font-mono text-sm">
+                  <span class="select-none text-moss">$</span>
+                  <code class="min-w-0 flex-1 truncate text-cream">npm run simulate</code>
+                  <button type="button" data-copy="npm run simulate" aria-label="Copy: npm run simulate" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 font-sans text-xs font-medium text-mist transition-colors duration-150 hover:bg-night-3 hover:text-cream active:scale-[0.97]">
+                    <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                    <svg viewBox="0 0 24 24" class="hidden h-3.5 w-3.5 text-glow" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <div class="flex items-center gap-3 rounded-xl bg-night py-2 pr-2 pl-4 font-mono text-sm">
+                  <span class="select-none text-moss">$</span>
+                  <code class="min-w-0 flex-1 truncate text-cream">npm run simulate -- --swarm 50</code>
+                  <button type="button" data-copy="npm run simulate -- --swarm 50" aria-label="Copy: npm run simulate -- --swarm 50" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 font-sans text-xs font-medium text-mist transition-colors duration-150 hover:bg-night-3 hover:text-cream active:scale-[0.97]">
+                    <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                    <svg viewBox="0 0 24 24" class="hidden h-3.5 w-3.5 text-glow" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                    <span>Copy</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="min-w-0">
+            <ol class="relative space-y-8 before:absolute before:top-6 before:bottom-6 before:left-[19px] before:w-px before:bg-cream-2">
+              <li class="relative flex gap-5">
+                <span class="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-semibold text-cream">1</span>
+                <div class="min-w-0 flex-1 pt-1.5">
+                  <p class="font-semibold">Clone</p>
+                  <p class="mt-0.5 text-[15px] text-ink-soft">Grab the code and step into it.</p>
+                  <div class="mt-3 flex items-center gap-3 rounded-xl bg-night py-2 pr-2 pl-4 font-mono text-sm">
+                    <span class="select-none text-moss">$</span>
+                    <code class="min-w-0 flex-1 truncate text-cream">git clone https://github.com/jrmy-dev/modelopia &amp;&amp; cd modelopia</code>
+                    <button type="button" data-copy="git clone https://github.com/jrmy-dev/modelopia &amp;&amp; cd modelopia" aria-label="Copy the clone command" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 font-sans text-xs font-medium text-mist transition-colors duration-150 hover:bg-night-3 hover:text-cream active:scale-[0.97]">
+                      <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                      <svg viewBox="0 0 24 24" class="hidden h-3.5 w-3.5 text-glow" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                </div>
+              </li>
+              <li class="relative flex gap-5">
+                <span class="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-semibold text-cream">2</span>
+                <div class="min-w-0 flex-1 pt-1.5">
+                  <p class="font-semibold">Install</p>
+                  <p class="mt-0.5 text-[15px] text-ink-soft">Pulls in the server and the three.js world.</p>
+                  <div class="mt-3 flex items-center gap-3 rounded-xl bg-night py-2 pr-2 pl-4 font-mono text-sm">
+                    <span class="select-none text-moss">$</span>
+                    <code class="min-w-0 flex-1 truncate text-cream">npm install</code>
+                    <button type="button" data-copy="npm install" aria-label="Copy: npm install" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 font-sans text-xs font-medium text-mist transition-colors duration-150 hover:bg-night-3 hover:text-cream active:scale-[0.97]">
+                      <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                      <svg viewBox="0 0 24 24" class="hidden h-3.5 w-3.5 text-glow" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                </div>
+              </li>
+              <li class="relative flex gap-5">
+                <span class="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-semibold text-cream">3</span>
+                <div class="min-w-0 flex-1 pt-1.5">
+                  <p class="font-semibold">Hook up your CLIs</p>
+                  <p class="mt-0.5 text-[15px] text-ink-soft">
+                    Adds lightweight hooks for Claude Code, Codex CLI and Antigravity, with a backup of each config.
+                  </p>
+                  <div class="mt-3 flex items-center gap-3 rounded-xl bg-night py-2 pr-2 pl-4 font-mono text-sm">
+                    <span class="select-none text-moss">$</span>
+                    <code class="min-w-0 flex-1 truncate text-cream">npm run hooks install</code>
+                    <button type="button" data-copy="npm run hooks install" aria-label="Copy: npm run hooks install" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 font-sans text-xs font-medium text-mist transition-colors duration-150 hover:bg-night-3 hover:text-cream active:scale-[0.97]">
+                      <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                      <svg viewBox="0 0 24 24" class="hidden h-3.5 w-3.5 text-glow" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                </div>
+              </li>
+              <li class="relative flex gap-5">
+                <span class="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink font-display text-lg font-semibold text-cream">4</span>
+                <div class="min-w-0 flex-1 pt-1.5">
+                  <p class="font-semibold">Open the sky</p>
+                  <p class="mt-0.5 text-[15px] text-ink-soft">
+                    Starts the local server. Then open <code class="font-mono text-ink">http://127.0.0.1:4517</code> in your browser.
+                  </p>
+                  <div class="mt-3 flex items-center gap-3 rounded-xl bg-night py-2 pr-2 pl-4 font-mono text-sm">
+                    <span class="select-none text-moss">$</span>
+                    <code class="min-w-0 flex-1 truncate text-cream">npm run dev</code>
+                    <button type="button" data-copy="npm run dev" aria-label="Copy: npm run dev" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 font-sans text-xs font-medium text-mist transition-colors duration-150 hover:bg-night-3 hover:text-cream active:scale-[0.97]">
+                      <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></svg>
+                      <svg viewBox="0 0 24 24" class="hidden h-3.5 w-3.5 text-glow" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                </div>
+              </li>
+            </ol>
+            <p class="mt-10 border-t border-cream-2 pt-6 text-[15px] text-ink-soft">
+              Changed your mind?
+              <code class="rounded bg-cream-2 px-1.5 py-0.5 font-mono text-sm text-ink">npm run hooks uninstall</code>
+              removes everything it added. No hard feelings.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="bg-night">
+      <div class="mx-auto max-w-6xl px-5 py-20 sm:px-8">
+        <div class="flex flex-col items-start gap-6 border-b border-line/60 pb-14 md:flex-row md:items-center md:justify-between">
+          <h2 class="max-w-xl font-display text-3xl leading-tight font-semibold tracking-tight sm:text-4xl">
+            Give your agents somewhere nice to work.
+          </h2>
+          <a
+            href="https://github.com/jrmy-dev/modelopia"
+            class="inline-flex items-center gap-2.5 whitespace-nowrap rounded-xl bg-clay px-5 py-3 font-display text-lg font-semibold text-night shadow-[0_4px_0_0_var(--color-clay-deep)] transition-[transform,box-shadow,background-color] duration-150 ease-out hover:bg-[#e3855a] active:translate-y-1 active:shadow-[0_0_0_0_var(--color-clay-deep)]"
+          >
+            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" /></svg>
+            Star on GitHub
+          </a>
+        </div>
+        <div class="flex flex-col gap-4 pt-8 text-sm text-mist sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            <span class="font-display text-base font-semibold text-cream">Modelopia</span> · Released under the MIT License.
+          </p>
+          <div class="flex items-center gap-6">
+            <a href="https://github.com/jrmy-dev/modelopia" class="transition-colors duration-150 hover:text-cream">GitHub</a>
+            <a href="https://github.com/jrmy-dev/modelopia/issues" class="transition-colors duration-150 hover:text-cream">Issues</a>
+            <a href="https://github.com/jrmy-dev/modelopia/blob/main/LICENSE" class="transition-colors duration-150 hover:text-cream">License</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+.vercel/
 *.log
 
 # Blender backups and preview renders from build_assets.py --preview

@@ -47,7 +47,12 @@ controls.minDistance = 6;
 controls.maxDistance = 120;
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-document.body.classList.toggle('compact', new URLSearchParams(location.search).get('compact') === '1');
+const params = new URLSearchParams(location.search);
+// The landing page embeds the demo: the world only, and the wheel left to scroll the page.
+const embedded = import.meta.env.MODE === 'demo' && params.get('embed') === '1';
+controls.enableZoom = !embedded;
+document.body.classList.toggle('compact', embedded || params.get('compact') === '1');
+document.body.classList.toggle('demo', import.meta.env.MODE === 'demo');
 const settings = loadSettings();
 const calm = () => (settings.motion === 'system' ? reducedMotion.matches : settings.motion === 'reduced');
 /** Frame-rate cap while agents work; 0 leaves it to the screen. */
@@ -102,7 +107,7 @@ window.addEventListener('resize', resize);
 resize();
 
 // Labels are drawn into canvases once: the font has to be there before the first one.
-const [assets] = await Promise.all([Assets.load('/models.glb'), document.fonts.load('700 44px "Nunito Variable"')]);
+const [assets] = await Promise.all([Assets.load(`${import.meta.env.BASE_URL}models.glb`), document.fonts.load('700 44px "Nunito Variable"')]);
 
 const clouds: THREE.Object3D[] = [];
 const CLOUD_SHAPES = ['cloud', 'cloud_long', 'cloud_tall', 'cloud_small', 'cloud_wide'];
@@ -341,7 +346,15 @@ function connect(): void {
     setTimeout(connect, 1500);
   });
 }
-connect();
+if (import.meta.env.MODE === 'demo') {
+  statusEl.classList.add('live');
+  statusEl.title = 'Demo: simulated sessions';
+  statusEl.setAttribute('aria-label', statusEl.title);
+  const { startDemo } = await import('./demo.ts');
+  startDemo(handle);
+} else {
+  connect();
+}
 
 const focus = new THREE.Vector3();
 const desiredCamera = new THREE.Vector3();
@@ -414,7 +427,10 @@ function fitShadow(dt: number): void {
 const clock = new THREE.Clock();
 let frame = 0;
 let lastFrame = 0;
+let offscreen = false;
+if (embedded) new IntersectionObserver(([entry]) => (offscreen = !entry!.isIntersecting)).observe(renderer.domElement);
 renderer.setAnimationLoop((now) => {
+  if (offscreen) return;
   const idle = !anyoneWorking && now - lastWake > WAKE_MS;
   // A little slack, so a 60 Hz screen does not skip every other frame it could have kept.
   const fps = idle ? IDLE_FPS : maxFps;

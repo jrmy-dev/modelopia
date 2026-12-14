@@ -393,6 +393,10 @@
       body.compact .chip > .track {
         display: none;
       }
+      /* No chime or notification from a page full of simulated agents. */
+      body.demo #alerts {
+        display: none;
+      }
       body.compact #usage {
         bottom: 8px;
       }

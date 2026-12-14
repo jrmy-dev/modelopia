@@ -17,7 +17,10 @@ export class Alerts {
   private icon: HTMLLinkElement;
   private waiting = new Set<string>();
   private busySince = new Map<string, number>();
-  private icons = { calm: '/favicon-32.png', alert: '/favicon-alert-32.png' };
+  private icons = {
+    calm: `${import.meta.env.BASE_URL}favicon-32.png`,
+    alert: `${import.meta.env.BASE_URL}favicon-alert-32.png`,
+  };
 
   constructor(button: HTMLElement, focus: (sessionKey: string) => void) {
     this.button = button;
