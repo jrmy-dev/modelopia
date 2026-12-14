@@ -95,7 +95,9 @@ collapseEl.addEventListener('click', () => {
   localStorage.setItem('modelopia.hud', hudEl.classList.contains('collapsed') ? 'collapsed' : 'open');
   renderCollapse();
 });
-hudEl.classList.toggle('collapsed', localStorage.getItem('modelopia.hud') === 'collapsed');
+// A phone starts with the list folded, so the islands are what it sees first.
+const hudDefault = window.innerWidth < 600 ? 'collapsed' : 'open';
+hudEl.classList.toggle('collapsed', (localStorage.getItem('modelopia.hud') ?? hudDefault) === 'collapsed');
 renderCollapse();
 
 function resize(): void {
