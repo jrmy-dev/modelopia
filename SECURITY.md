@@ -1,0 +1,19 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Please do not open a public issue for a security problem.
+
+Report it privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability**. Include what you found, how to reproduce it and what an attacker could do with it. You should get an answer within a week.
+
+## Scope
+
+Modelopia runs locally, so the areas that matter most are:
+
+- The HTTP and WebSocket server, which must only be reachable from `127.0.0.1`.
+- The hook installer (`npm run hooks install`), which edits the configuration files of Claude Code, Codex and Antigravity.
+- The hook relay and usage tracking, which handle data from your CLI sessions.
+
+## Supported versions
+
+Only the latest version on `main` receives fixes.
