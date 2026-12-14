@@ -8,7 +8,10 @@ Every coding session gets its own island, named after its project. The agent run
 between stations as it reads, edits, runs commands or searches the web, and the helpers it spawns
 parachute in to lend a hand. A central islet shows how much of each subscription is left.
 
-![Five coding sessions, each on its own island, with the usage dock at the bottom](assets/brand/archipelago.jpg)
+**[Try the live demo](https://modelopia.byjrmy.dev/demo/)**: it runs in your browser with simulated
+sessions, no install needed. More on [modelopia.byjrmy.dev](https://modelopia.byjrmy.dev).
+
+![Coding sessions, each on its own island, with the usage dock at the bottom](assets/brand/archipelago.jpg)
 
 Supported CLIs: **Claude Code**, **Codex CLI**, **Antigravity**, **GitHub Copilot** (the
 `copilot` CLI and VS Code agent mode) and **OpenCode** (sessions and agents only, no usage gauge).
@@ -19,25 +22,40 @@ Supported CLIs: **Claude Code**, **Codex CLI**, **Antigravity**, **GitHub Copilo
 CLI hook ──► hooks/hook.mjs ──POST──► server (127.0.0.1:4517) ──WebSocket──► browser (three.js)
 ```
 
-- Each CLI calls `hooks/hook.mjs` on its lifecycle events. The relay has no dependencies, never
-  writes to stdout (except the neutral reply Antigravity expects) and gives up after a few hundred
-  milliseconds, so it cannot slow down or break the CLI.
+- Each CLI calls `hooks/hook.mjs` on its lifecycle events (OpenCode loads the `hooks/opencode.js`
+  plugin instead). The relay has no dependencies, never writes to stdout (except the neutral reply
+  Antigravity expects) and gives up after a few hundred milliseconds, so it cannot slow down or
+  break the CLI.
 - The server normalizes those events into agent states and pushes them to every open page.
-- Everything stays on your machine: the server only listens on `127.0.0.1`.
+- Everything stays on your machine: the server only listens on `127.0.0.1`, unless you opt into
+  [watching from another device](#watching-from-another-device).
 
 ## What you see
 
 | On screen | Meaning |
 | --- | --- |
-| Island and its flag | One session, coloured by the CLI that runs it |
+| Island and its flag | One session, named after its project and coloured by the CLI that runs it |
+| Body colour | The CLI: Claude Code, Codex, Antigravity, Copilot or OpenCode |
 | Head shape | Who made the model (Claude, GPT, Gemini, other) |
-| Accessory | The model line: wizard hat for Fable, laurel for Opus, beret for Sonnet, sprout for Haiku, crown for GPT, propeller for mini models, ring for Gemini Pro, bolt for Flash… |
+| Accessory | The model line: wizard hat for Fable, laurel for Opus, beret for Sonnet, sprout for Haiku, crown for GPT, headphones for Codex models, propeller for mini and nano, Saturn ring for Gemini Pro, bolt for Flash, neon rings for Neon |
 | Library, workshop, console, observatory | Reading, editing, running a shell command, browsing the web |
 | Dots over the head | Thinking |
 | Yellow `!` | The agent is waiting for you |
 | Puff of smoke | A tool call just failed |
 | Small parachuting characters | Sub-agents; they jump into the campfire when done |
 | Jars on the central islet | Remaining plan usage per subscription |
+| A character in another CLI's colour | A session launched by another agent, shown as a guest on its host's island |
+
+A session leaves the map after 30 minutes without any event (10 minutes for an idle OpenCode
+session, since OpenCode has no event for closing one).
+
+The chips at the bottom show what is left of each plan. Hover or click one for each window: what
+is left, when it resets and, once it has seen ten minutes of your pace, roughly when it will run
+out ("empty in ~2h10"). The gear at the end of the dock picks and orders the chips.
+
+When an agent needs you, or finishes a turn that took more than a minute, the page plays a chime,
+shows a desktop notification if the tab is in the background (allow notifications when asked) and
+puts the number of waiting agents in the tab title. Clicking the notification follows that agent.
 
 ## Requirements
 
@@ -64,7 +82,7 @@ npm start
 
 Click an island or a character to follow it and see what that agent did since the page opened.
 Keys: `1`–`9` follow a session, `R` or `Esc` shows everything, `M` mutes alerts. The gear in the
-top-left panel holds the settings (sky, latitude, quality, chime volume, labels, motion).
+top-left panel holds the settings (sky, latitude, quality, chime volume, labels, animations).
 
 Add `?compact=1` to the address for a small window, a picture-in-picture or an editor side panel:
 only the world, the status badge and the usage chips remain.
@@ -119,15 +137,26 @@ networks only. Windows asks once whether Node may accept connections on private 
 
 The last known numbers are kept in `~/.modelopia/usage.json`.
 
+### Other files read
+
+- `~/.claude.json`: only the plan name (`planDisplayName`), to label the Claude chip.
+- Claude Code session transcripts: the hook reads the tail of the transcript Claude Code points it
+  to, only to find which model is answering.
+- `~/.copilot/session-state/<session>/events.jsonl` (or under `$COPILOT_HOME`): the tail of the
+  Copilot session log, to find the model and to notice a cancelled run, which fires no hook.
+
+Nothing is written outside `~/.modelopia/` and the CLI configs listed above.
+
 ## Project layout
 
 ```
 assets/   Blender script that builds every model into web/public/models.glb
-hooks/    Hook relay and status line called by the CLIs
+hooks/    Hook relay, status line wrapper and OpenCode plugin
 scripts/  Hook installer and session simulator
 server/   HTTP + WebSocket server, event normalization, usage tracking
 shared/   Protocol types shared by the server and the page
-web/      three.js client
+web/      three.js client (also builds the in-browser demo)
+site/     Landing page and privacy page (modelopia.byjrmy.dev)
 tests/    Node test runner suites
 ```
 
@@ -136,6 +165,7 @@ tests/    Node test runner suites
 ```sh
 npm run typecheck
 npm test
+npm run build:site   # landing page, with the demo under site/dist/demo
 ```
 
 Rebuild the models after changing `assets/build_assets.py`:

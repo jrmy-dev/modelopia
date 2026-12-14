@@ -404,6 +404,13 @@
             <li class="reveal py-5">
               <p class="font-semibold">Your code and events stay put</p>
               <p class="mt-1 text-[15px] leading-relaxed text-mist">Hook to server to browser, all on your machine. Nothing is uploaded anywhere.</p>
+              <p class="mt-2 text-[15px] leading-relaxed text-mist">
+                One opt-in exception: with
+                <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">MODELOPIA_CLAUDE_POLL=on</code>,
+                when no Claude Code terminal has reported for five minutes, it asks Haiku a one-word question through
+                <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] whitespace-nowrap text-cream">claude -p</code>
+                to read your limits. Off by default.
+              </p>
             </li>
             <li class="reveal py-5">
               <p class="font-semibold">Usage jars ask the CLIs you already use</p>
@@ -547,6 +554,7 @@
                 <dd class="mt-1 text-[15px] leading-relaxed text-cream/90"><code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.copilot/hooks/modelopia.json</code>, a file of its own that uninstalling deletes.</dd>
               </div>
             </dl>
+          </li>
           <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50 md:col-span-2">
             <div class="flex items-center gap-3">
               <span class="h-3 w-3 rotate-45 bg-[#c4c8d0]"></span>
