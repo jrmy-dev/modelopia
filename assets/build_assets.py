@@ -889,13 +889,44 @@ def cloud():
     return a.build()
 
 
+def puffs(name, layout):
+    """Another cloud from the same soft puffs, so the sky is not one shape copied over and over."""
+    a = Asset(name)
+    for x, y, z, r in layout:
+        a.ico(r, (x, y, z), WHITE, subdivisions=2, smooth=True, scale=(1, 0.8, 0.7))
+    return a.build()
+
+
+def cloud_long():
+    # A thin streak, low and stretched.
+    return puffs("cloud_long", ((0, 0, 0, 0.7), (1.0, 0.05, -0.05, 0.6), (-1.0, 0, 0.05, 0.62), (1.9, 0.1, -0.1, 0.45),
+                                (-1.9, -0.05, 0, 0.42), (2.6, 0.05, -0.15, 0.3), (0.4, -0.1, 0.25, 0.5)))
+
+
+def cloud_tall():
+    # A heaped cumulus with a second tier on top.
+    return puffs("cloud_tall", ((0, 0, 0, 1.0), (0.9, 0, -0.1, 0.75), (-0.85, -0.05, 0.05, 0.7), (0.2, 0, 0.6, 0.85),
+                                (-0.3, 0, 1.15, 0.6), (0.45, 0.05, 1.05, 0.5)))
+
+
+def cloud_small():
+    # A lone tuft of two or three puffs.
+    return puffs("cloud_small", ((0, 0, 0, 0.6), (0.6, 0.05, -0.05, 0.45), (-0.45, -0.05, -0.1, 0.4)))
+
+
+def cloud_wide():
+    # Broad and lumpy, two rows deep.
+    return puffs("cloud_wide", ((0, 0, 0, 0.85), (1.1, 0.3, -0.05, 0.7), (-1.1, -0.2, -0.05, 0.75), (0.5, -0.6, 0.1, 0.6),
+                                (-0.6, 0.55, 0.15, 0.55), (1.9, 0, -0.2, 0.45), (-1.8, 0.2, -0.2, 0.4), (0.1, 0.2, 0.55, 0.55)))
+
+
 # ---------------------------------------------------------------- ambient occlusion
 # Baked into a colour attribute that three.js multiplies into the base colour (GLTFLoader turns on
 # vertexColors for any primitive carrying COLOR_0). Every mesh gets the attribute, white where no AO is
 # wanted: the app's dye() shares one recoloured material per name across meshes, and a vertex-colour
 # material on geometry without colours renders black.
 
-UNLIT_AO = {"sun", "moon", "cloud", "flame", "liquid"}
+UNLIT_AO = {"sun", "moon", "cloud", "cloud_long", "cloud_tall", "cloud_small", "cloud_wide", "flame", "liquid"}
 AIRBORNE = {"crown", "wizard_hat", "wreath", "beret", "sprout", "headphones", "propeller", "saturn_ring", "bolt",
             "neon_rings", "parachute"}
 AO_FLOOR = 0.55
@@ -1036,6 +1067,7 @@ def main():
         wizard_hat, wreath, beret, sprout, headphones, propeller, saturn_ring, bolt, neon_rings,
         island_a, island_b, island_c, island_d, library, workshop, console, observatory, campfire, flame,
         tree, pine, cactus, mushroom, bush, flowers, pond, lantern, crystal, snowman, stump, palm, pumpkin, cairn, flag, rock, cloud,
+        cloud_long, cloud_tall, cloud_small, cloud_wide,
     ]
     objects = {fn.__name__: fn() for fn in builders}
     for obj in bpy.context.scene.objects:
@@ -1087,6 +1119,8 @@ def main():
     objects["tree"].location = (3.0, 3.0, 0)
     objects["rock"].location = (-3.0, 2.9, 0)
     objects["cloud"].location = (-7, 2, 2)
+    for i, name in enumerate(("cloud_long", "cloud_tall", "cloud_small", "cloud_wide")):
+        objects[name].location = (-7 - (i + 1) * 5, 2, 2)
 
     lineup_models = [
         ("body_claude", "head_claude", "wizard_hat", 0.79), ("body_claude", "head_claude", "wreath", 0.79),

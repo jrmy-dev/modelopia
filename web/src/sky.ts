@@ -174,21 +174,47 @@ export class Sky {
     this.mainLight = mainLight;
     this.ambient = ambient;
 
-    this.sun = this.celestial(assets.clone('sun'), 11, '#ffe9a8');
-    this.moon = this.celestial(assets.clone('moon'), 9, '#cfd8ff');
+    // Small enough to read as far away rather than as a prop behind the nearest island.
+    this.sun = this.celestial(assets.clone('sun'), 8, '#ffe9a8');
+    this.moon = this.celestial(assets.clone('moon'), 6.5, '#cfd8ff');
 
     // Stars all around, below included: the view looks down into the sky as much as up.
     const positions = new Float32Array(STAR_COUNT * 3);
+    const phases = new Float32Array(STAR_COUNT);
     const direction = new THREE.Vector3();
     for (let i = 0; i < STAR_COUNT; i++) {
       direction.randomDirection().multiplyScalar(STAR_RADIUS);
       positions.set([direction.x, direction.y, direction.z], i * 3);
+      phases[i] = Math.random() * Math.PI * 2;
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('phase', new THREE.BufferAttribute(phases, 1));
+    // Each star twinkles on its own beat, which a plain PointsMaterial cannot do.
     this.stars = new THREE.Points(
       geometry,
-      new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false }),
+      new THREE.ShaderMaterial({
+        uniforms: { time: { value: 0 }, opacity: { value: 0 }, pixelRatio: { value: 1 } },
+        vertexShader: `
+          attribute float phase;
+          uniform float time;
+          uniform float pixelRatio;
+          varying float vGlow;
+          void main() {
+            vGlow = 0.55 + 0.45 * sin(time * (0.8 + fract(phase) * 1.6) + phase);
+            gl_PointSize = (1.4 + vGlow * 1.4) * pixelRatio;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: `
+          uniform float opacity;
+          varying float vGlow;
+          void main() {
+            float edge = 1.0 - smoothstep(0.2, 0.5, length(gl_PointCoord - 0.5));
+            gl_FragColor = vec4(vec3(1.0), opacity * vGlow * edge);
+          }`,
+        transparent: true,
+        depthWrite: false,
+      }),
     );
     scene.add(this.stars);
   }
@@ -215,7 +241,10 @@ export class Sky {
     this.sinceUpdate = Infinity;
   }
 
-  update(dt: number): void {
+  update(dt: number, pixelRatio: number): void {
+    const stars = (this.stars.material as THREE.ShaderMaterial).uniforms;
+    stars.time!.value += dt;
+    stars.pixelRatio!.value = pixelRatio;
     this.sinceUpdate += dt;
     if (this.sinceUpdate < 5) return;
     this.sinceUpdate = 0;
@@ -235,13 +264,15 @@ export class Sky {
     this.ambient.groundColor.set(look.groundBounce);
     this.night = look.stars;
     this.scene.environmentIntensity = ENVIRONMENT_POWER * (1 - 0.7 * look.stars);
-    (this.stars.material as THREE.PointsMaterial).opacity = look.stars;
+    stars.opacity!.value = look.stars;
 
     const sunAngle = courseAngle(hour, times);
     // The moon crosses the same sky later than the sun, by a full day over one lunar month.
     const moonAngle = courseAngle(hour - moonPhase(now) * 24, times);
     this.place(this.sun, sunAngle, times.peak);
     this.place(this.moon, moonAngle, times.peak);
+    // A daytime moon is real but read as a second sun in this sky.
+    if (look.stars < 0.3) this.moon.visible = false;
 
     const lightAngle = Math.sin(sunAngle) > 0 ? sunAngle : moonAngle;
     // Slanted across the view rather than from behind the camera, so shadows show beside things.

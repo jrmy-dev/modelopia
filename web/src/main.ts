@@ -47,8 +47,9 @@ controls.minDistance = 6;
 controls.maxDistance = 120;
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+document.body.classList.toggle('compact', new URLSearchParams(location.search).get('compact') === '1');
 const settings = loadSettings();
-const calm = () => settings.calm || reducedMotion.matches;
+const calm = () => (settings.motion === 'system' ? reducedMotion.matches : settings.motion === 'reduced');
 /** Frame-rate cap while agents work; 0 leaves it to the screen. */
 let maxFps = 0;
 
@@ -104,10 +105,14 @@ resize();
 const [assets] = await Promise.all([Assets.load('/models.glb'), document.fonts.load('700 44px "Nunito Variable"')]);
 
 const clouds: THREE.Object3D[] = [];
+const CLOUD_SHAPES = ['cloud', 'cloud_long', 'cloud_tall', 'cloud_small', 'cloud_wide'];
 for (let i = 0; i < 9; i++) {
-  const cloud = assets.clone('cloud');
+  const cloud = assets.clone(CLOUD_SHAPES[i % CLOUD_SHAPES.length]!);
+  // Mirrored and turned, the same shape reads as another cloud.
+  cloud.rotation.y = (Math.random() - 0.5) * 0.8 + (Math.random() < 0.5 ? Math.PI : 0);
   cloud.position.set((Math.random() - 0.5) * 140, -6 + Math.random() * 16, -20 - Math.random() * 60);
-  cloud.scale.setScalar(1.5 + Math.random() * 2.5);
+  cloud.userData.size = 1.5 + Math.random() * 2.5;
+  cloud.scale.setScalar(cloud.userData.size);
   scene.add(cloud);
   clouds.push(cloud);
 }
@@ -307,7 +312,7 @@ function applySettings(next: Settings): void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, next.quality === 'high' ? 2 : next.quality === 'balanced' ? 1.5 : 1));
   renderer.setSize(window.innerWidth, window.innerHeight);
   maxFps = next.quality === 'high' ? 0 : 30;
-  document.body.classList.toggle('calm', next.calm);
+  document.body.classList.toggle('calm', calm());
   wake();
 }
 
@@ -319,6 +324,7 @@ settingsButton.addEventListener('click', () => {
   settingsButton.setAttribute('aria-expanded', String(!settingsEl.hidden));
 });
 createSettingsPanel(settingsEl, settings, applySettings);
+reducedMotion.addEventListener('change', () => applySettings(settings));
 applySettings(settings);
 
 function connect(): void {
@@ -428,7 +434,7 @@ renderer.setAnimationLoop((now) => {
     }
   }
   hub.update(dt, t);
-  sky.update(dt);
+  sky.update(dt, renderer.getPixelRatio());
   setFireGlow(sky.night);
   // Two thresholds, so dusk does not flicker the panels between their day and night looks.
   if (sky.night > 0.6 !== document.body.classList.contains('night') && (sky.night > 0.6 || sky.night < 0.4)) {
@@ -437,6 +443,9 @@ renderer.setAnimationLoop((now) => {
   for (const cloud of clouds) {
     cloud.position.x += dt * 0.6;
     if (cloud.position.x > 80) cloud.position.x = -80;
+    // Clouds swell in at one end of their lane and shrink away at the other instead of popping back.
+    const edge = Math.min(1, (80 - Math.abs(cloud.position.x)) / 20);
+    cloud.scale.setScalar(Math.max(edge * edge * (3 - 2 * edge), 0.001) * cloud.userData.size);
   }
 
   frameIslands(dt);

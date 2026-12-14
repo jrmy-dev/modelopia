@@ -375,13 +375,26 @@
       body.night .field option {
         background: #1a2032;
       }
-      @media (prefers-reduced-motion: reduce) {
-        * {
-          transition: none !important;
-        }
-      }
+      /* Set from script, which weighs the system preference against the Animations setting. */
       body.calm * {
         transition: none !important;
+      }
+      /* For a small window: the world first, panels down to their headline. */
+      body.compact #hud {
+        top: 8px;
+        left: 8px;
+        padding: 6px 10px;
+      }
+      body.compact #sessions,
+      body.compact #settings,
+      body.compact #collapse,
+      body.compact #settings-button,
+      body.compact #inspector,
+      body.compact .chip > .track {
+        display: none;
+      }
+      body.compact #usage {
+        bottom: 8px;
       }
       @media (max-width: 860px) {
         .chip {

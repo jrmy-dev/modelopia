@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeStatic } from './merge.ts';
 import type { Assets } from './assets.ts';
 
 interface Biome {
@@ -179,6 +180,7 @@ export class Scenery {
   private particles: THREE.Points;
   private motion: 'fall' | 'float';
   private phases: number[] = [];
+  private merged: THREE.BufferGeometry[];
 
   constructor(assets: Assets, project: string, sessionKey: string, providerColor: string) {
     const fixed = random(`project:${project}`);
@@ -250,6 +252,7 @@ export class Scenery {
       new THREE.PointsMaterial({ color: biome.particles.color, size: 3, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false }),
     );
     this.motion = biome.particles.motion;
+    this.merged = mergeStatic(this.group);
     this.group.add(this.particles);
   }
 
@@ -287,6 +290,7 @@ export class Scenery {
 
   dispose(): void {
     this.release();
+    for (const geometry of this.merged) geometry.dispose();
     this.particles.geometry.dispose();
     (this.particles.material as THREE.Material).dispose();
   }

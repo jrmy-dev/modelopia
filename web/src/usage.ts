@@ -1,4 +1,5 @@
 import type { UsageEntry, UsageWindow } from '../../shared/protocol.ts';
+import { addSample, emptyAt, type Sample } from './forecast.ts';
 import { levelColor } from './hub.ts';
 import type { UsageHub } from './hub.ts';
 import { ICONS } from './icons.ts';
@@ -33,6 +34,16 @@ function resetLabel(window: UsageWindow): string {
     return ` · 1d${hours ? `${hours}h` : ''}`;
   }
   return minutes >= 60 ? ` · ${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}` : ` · ${minutes}m`;
+}
+
+/** Readings per window, kept only for this page: enough to tell the pace of the last hour. */
+const history = new Map<string, Sample[]>();
+
+function emptyLabel(entry: UsageEntry, window: UsageWindow): string {
+  const at = emptyAt(history.get(`${entry.id}:${window.label}`) ?? [], window.resetsAt);
+  if (at === undefined) return '';
+  const minutes = Math.max(0, Math.round((at - Date.now()) / 60_000));
+  return ` · empty in ~${minutes >= 60 ? `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}` : `${minutes}m`}`;
 }
 
 /** Numbers that could not be refreshed lately say how old they are. */
@@ -133,7 +144,7 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
     details.append(element('b', 'popover-title', entry.label));
     for (const window of entry.windows) {
       const windowLeft = 100 - window.usedPercent;
-      details.append(element('span', 'line', `${window.label} · ${windowLeft}% left${resetLabel(window)}`), track(windowLeft));
+      details.append(element('span', 'line', `${window.label} · ${windowLeft}% left${resetLabel(window)}${emptyLabel(entry, window)}`), track(windowLeft));
     }
     const note = [entry.note, ageLabel(entry)].filter(Boolean).join(' · ');
     if (note) details.append(element('span', 'line', note));
@@ -196,6 +207,12 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
 
   return (next) => {
     entries = next;
+    for (const entry of next) {
+      for (const window of entry.windows) {
+        const key = `${entry.id}:${window.label}`;
+        history.set(key, addSample(history.get(key) ?? [], { at: entry.updatedAt, usedPercent: window.usedPercent }));
+      }
+    }
     render();
   };
 }

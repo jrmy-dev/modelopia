@@ -1,5 +1,6 @@
 export type Theme = 'auto' | 'day' | 'night';
 export type Quality = 'high' | 'balanced' | 'low';
+export type Motion = 'system' | 'full' | 'reduced';
 
 export interface Settings {
   /** Auto follows the clock; day and night pin the sky. */
@@ -11,17 +12,20 @@ export interface Settings {
   volume: number;
   /** Helpers' names and tasks on every island, not only the followed one. */
   labels: boolean;
-  /** Spares camera glides and panel fades even when the system does not ask for it. */
-  calm: boolean;
+  /** Camera glides and panel fades: as the system asks, or forced either way. */
+  motion: Motion;
 }
 
 const STORAGE_KEY = 'modelopia.settings';
-const DEFAULTS: Settings = { theme: 'auto', latitude: undefined, quality: 'high', volume: 1, labels: false, calm: false };
+const DEFAULTS: Settings = { theme: 'auto', latitude: undefined, quality: 'high', volume: 1, labels: false, motion: 'system' };
 
 export function loadSettings(): Settings {
   try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Settings>;
-    return { ...DEFAULTS, ...stored };
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<Settings> & { calm?: boolean };
+    // Earlier versions only had a "less motion" checkbox.
+    const motion = stored.motion ?? (stored.calm ? 'reduced' : undefined);
+    delete stored.calm;
+    return { ...DEFAULTS, ...stored, ...(motion ? { motion } : {}) };
   } catch {
     return { ...DEFAULTS };
   }
@@ -92,6 +96,9 @@ export function createSettingsPanel(root: HTMLElement, settings: Settings, apply
     ),
     field('Chime volume', volume),
     field('All labels', checkbox(settings.labels, (labels) => change({ labels }))),
-    field('Less motion', checkbox(settings.calm, (calm) => change({ calm }))),
+    field(
+      'Animations',
+      select(settings.motion, [['system', 'As the system'], ['full', 'On'], ['reduced', 'Reduced']], (motion) => change({ motion })),
+    ),
   );
 }
