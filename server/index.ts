@@ -1,0 +1,163 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, resolve, sep } from 'node:path';
+import { WebSocketServer } from 'ws';
+import type { WebSocket } from 'ws';
+import { DEFAULT_PORT } from '../shared/protocol.ts';
+import type { ServerMessage } from '../shared/protocol.ts';
+import { isProvider, normalize } from './adapters.ts';
+import { Engine } from './engine.ts';
+import { UsageTracker } from './usage.ts';
+
+const PORT = Number(process.env.MODELOPIA_PORT) || DEFAULT_PORT;
+const HOST = '127.0.0.1';
+const DEV = process.argv.includes('--dev');
+const ROOT = resolve(import.meta.dirname, '..');
+const DIST = join(ROOT, 'dist');
+const MAX_BODY_BYTES = 16 * 1024;
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.glb': 'model/gltf-binary',
+};
+
+const engine = new Engine();
+const sockets = new Set<WebSocket>();
+
+function broadcast(messages: ServerMessage[]): void {
+  for (const message of messages) {
+    const data = JSON.stringify(message);
+    for (const socket of sockets) socket.send(data);
+  }
+}
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolveBody, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new Error('body too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolveBody(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+const usage = new UsageTracker(
+  (entries) => broadcast([{ type: 'usage', usage: entries }]),
+  () => sockets.size > 0,
+);
+
+/** Accepts a JSON POST from a local script and hands its body to `handler`. */
+async function receive(req: IncomingMessage, res: ServerResponse, handler: (body: unknown) => void): Promise<void> {
+  // Hook scripts never send an Origin header; a browser page posting here always does.
+  const fromBrowser = req.headers.origin !== undefined;
+  const isJson = (req.headers['content-type'] ?? '').startsWith('application/json');
+  if (req.method !== 'POST' || fromBrowser || !isJson) {
+    res.writeHead(400).end();
+    return;
+  }
+  try {
+    handler(JSON.parse(await readBody(req)));
+    res.writeHead(204).end();
+  } catch {
+    res.writeHead(400).end();
+  }
+}
+
+function ingest(provider: string, body: unknown): void {
+  if (!isProvider(provider)) throw new Error('unknown provider');
+  const now = Date.now();
+  for (const event of normalize(provider, body)) broadcast(engine.apply(event, now));
+}
+
+async function serveStatic(pathname: string, res: ServerResponse): Promise<void> {
+  const file = resolve(DIST, `.${pathname === '/' ? '/index.html' : pathname}`);
+  if (file !== DIST && !file.startsWith(DIST + sep)) {
+    res.writeHead(403).end();
+    return;
+  }
+  try {
+    const data = await readFile(file);
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }).end(data);
+  } catch {
+    res.writeHead(404).end('Not found. Run "npm run build" first, or use "npm run dev".');
+  }
+}
+
+const server = createServer((req, res) => {
+  const { pathname } = new URL(req.url ?? '/', `http://${HOST}`);
+  const events = pathname.match(/^\/api\/events\/([a-z]+)$/);
+  if (events) {
+    void receive(req, res, (body) => ingest(events[1]!, body));
+  } else if (pathname === '/api/usage/claude') {
+    void receive(req, res, (body) => usage.setClaude(body));
+  } else if (vite) {
+    vite.middlewares(req, res);
+  } else {
+    void serveStatic(pathname, res);
+  }
+});
+
+const vite = DEV
+  ? await (await import('vite')).createServer({
+      root: join(ROOT, 'web'),
+      configFile: false,
+      appType: 'spa',
+      server: { middlewareMode: true, hmr: { server }, fs: { allow: [ROOT] } },
+    })
+  : undefined;
+
+const wss = new WebSocketServer({ noServer: true });
+
+server.on('upgrade', (req, socket, head) => {
+  const { pathname } = new URL(req.url ?? '/', `http://${HOST}`);
+  if (pathname !== '/ws') {
+    // In dev the remaining upgrades belong to Vite's HMR socket.
+    if (!vite) socket.destroy();
+    return;
+  }
+  const origin = req.headers.origin;
+  if (origin && !URL.canParse(origin) || (origin && new URL(origin).host !== req.headers.host)) {
+    socket.destroy();
+    return;
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    sockets.add(ws);
+    ws.on('close', () => sockets.delete(ws));
+    ws.on('error', () => sockets.delete(ws));
+    ws.send(JSON.stringify({ type: 'snapshot', agents: engine.snapshot(), usage: usage.list() } satisfies ServerMessage));
+  });
+});
+
+setInterval(() => broadcast(engine.prune(Date.now())), 60_000);
+
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // Not being allowed to signal a process still proves it exists.
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+setInterval(() => broadcast(engine.reap(isAlive)), 5_000);
+usage.start();
+// Regular resends keep each entry's age current on screen, and roll windows over at their reset time.
+setInterval(() => broadcast([{ type: 'usage', usage: usage.list() }]), 60_000);
+
+server.listen(PORT, HOST, () => {
+  console.log(`Modelopia is live at http://${HOST}:${PORT}${DEV ? ' (dev)' : ''}`);
+});
