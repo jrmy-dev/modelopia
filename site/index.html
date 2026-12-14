@@ -6,7 +6,7 @@
     <title>Modelopia: your coding agents, living on little islands</title>
     <meta
       name="description"
-      content="Modelopia turns every Claude Code, Codex, Antigravity and Copilot session into a tiny low-poly island you can watch. Open source, runs on localhost."
+      content="Modelopia turns every Claude Code, Codex, Antigravity, Copilot and OpenCode session into a tiny low-poly island you can watch. Open source, runs on localhost."
     />
     <meta name="theme-color" content="#141a33" />
     <link rel="canonical" href="https://modelopia.byjrmy.dev/" />
@@ -58,7 +58,7 @@
             </div>
             <div class="lg:pb-2">
               <p class="text-lg leading-relaxed text-mist">
-                Modelopia turns every Claude Code, Codex, Antigravity and Copilot session into a tiny low-poly world you can watch.
+                Modelopia turns every Claude Code, Codex, Antigravity, Copilot and OpenCode session into a tiny low-poly world you can watch.
                 See who is reading, who is building, and who is waiting on you, at a glance.
               </p>
               <div class="mt-7 flex flex-wrap items-center gap-3">
@@ -547,6 +547,31 @@
                 <dd class="mt-1 text-[15px] leading-relaxed text-cream/90"><code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.copilot/hooks/modelopia.json</code>, a file of its own that uninstalling deletes.</dd>
               </div>
             </dl>
+          <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50 md:col-span-2">
+            <div class="flex items-center gap-3">
+              <span class="h-3 w-3 rotate-45 bg-[#c4c8d0]"></span>
+              <p class="font-display text-2xl font-semibold">OpenCode</p>
+              <code class="ml-auto font-mono text-xs text-cream/70">$ opencode</code>
+            </div>
+            <p class="mt-1 text-sm text-mist">open source · any model, any provider</p>
+            <dl class="mt-4 divide-y divide-line/60 border-t border-line/60">
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">On the island</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Every OpenCode session: prompts, tool calls, sub-agents, failed tools, and the yellow <b>!</b> when it asks for a permission or asks you a question.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Usage jar</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">None. OpenCode runs models from many providers, so there is no single plan to measure: it shows sessions and agents only.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hats</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">A dark graphite robot. The model it runs picks the hat, so a Claude, GPT or Gemini model keeps its usual one.</dd>
+              </div>
+              <div class="py-3">
+                <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hooks in</dt>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90"><code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.config/opencode/plugins/modelopia.js</code>, a one-line plugin that uninstalling deletes.</dd>
+              </div>
+            </dl>
           </li>
         </ul>
       </section>
@@ -627,7 +652,7 @@
                 <div class="min-w-0 flex-1 pt-1.5">
                   <p class="font-semibold">Hook up your CLIs</p>
                   <p class="mt-0.5 text-[15px] text-ink-soft">
-                    Adds lightweight hooks for Claude Code, Codex CLI, Antigravity and Copilot, with a backup of each config.
+                    Adds lightweight hooks for Claude Code, Codex CLI, Antigravity, Copilot and OpenCode, with a backup of each config.
                   </p>
                   <div class="mt-3 flex items-center gap-3 rounded-xl bg-night py-2 pr-2 pl-4 font-mono text-sm">
                     <span class="select-none text-moss">$</span>

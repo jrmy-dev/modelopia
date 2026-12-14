@@ -1,4 +1,4 @@
-export const PROVIDERS = ['claude', 'codex', 'antigravity', 'copilot'] as const;
+export const PROVIDERS = ['claude', 'codex', 'antigravity', 'copilot', 'opencode'] as const;
 export type ProviderId = (typeof PROVIDERS)[number];
 
 export type Activity =

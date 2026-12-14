@@ -87,6 +87,16 @@ const CLIS: { provider: ProviderId; label: string; models: [label: string, id: s
       ['MAI Code 2 Flash', 'mai-code-2-flash'],
     ],
   },
+  {
+    provider: 'opencode',
+    label: 'OpenCode',
+    models: [
+      ['DeepSeek V4.1', 'deepseek-v4.1'],
+      ['Kimi K3', 'kimi-k3'],
+      ['Claude Sonnet', 'claude-sonnet-5-5'],
+      ['GPT-5.5', 'gpt-5.5'],
+    ],
+  },
 ];
 
 const PROJECTS = ['side-quest', 'mobile-app', 'dotfiles', 'ml-lab', 'infra', 'portfolio', 'chatbot', 'game-mod', 'blog'];

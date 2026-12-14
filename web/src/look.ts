@@ -32,6 +32,7 @@ const DEFAULT_FAMILY: Record<ProviderId, Family> = {
   codex: 'gpt',
   antigravity: 'gemini',
   copilot: 'other',
+  opencode: 'other',
 };
 
 export const PROVIDER_NAMES: Record<ProviderId, string> = {
@@ -39,6 +40,7 @@ export const PROVIDER_NAMES: Record<ProviderId, string> = {
   codex: 'Codex',
   antigravity: 'Antigravity',
   copilot: 'Copilot',
+  opencode: 'OpenCode',
 };
 
 export const PROVIDER_COLORS: Record<ProviderId, string> = {
@@ -46,6 +48,7 @@ export const PROVIDER_COLORS: Record<ProviderId, string> = {
   codex: '#4fa58c',
   antigravity: '#7d9bff',
   copilot: '#8b6fd6',
+  opencode: '#c4c8d0',
 };
 
 export const USAGE_COLORS: Record<UsageProvider, string> = PROVIDER_COLORS;
