@@ -1,0 +1,920 @@
+"""Builds every Modelopia model and exports them to one GLB.
+
+Run with Blender, from the project root:
+    blender --background --python assets/build_assets.py -- [--preview]
+
+Each asset is one object whose origin sits at its base, so the web app can clone it by name.
+"""
+
+import math
+import random
+import sys
+from pathlib import Path
+
+import bmesh
+import bpy
+from mathutils import Euler, Matrix, Vector
+
+ROOT = Path(__file__).resolve().parent.parent
+GLB_PATH = ROOT / "web" / "public" / "models.glb"
+BLEND_PATH = ROOT / "assets" / "modelopia.blend"
+PREVIEW_DIR = ROOT / "assets" / "preview"
+
+random.seed(7)
+
+# Must run before any material is created: it wipes every datablock.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def srgb(hex_color):
+    """Hex sRGB to the linear RGBA Blender materials expect."""
+    channels = [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return (*linear, 1.0)
+
+
+_materials = {}
+
+
+def material(name, hex_color, emission=0.0, roughness=0.75):
+    if name in _materials:
+        return _materials[name]
+    mat = bpy.data.materials.new(name)
+    color = srgb(hex_color)
+    mat.diffuse_color = color
+    try:
+        mat.use_nodes = True
+    except Exception:
+        pass
+    bsdf = mat.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = color
+    bsdf.inputs["Roughness"].default_value = roughness
+    if emission:
+        bsdf.inputs["Emission Color"].default_value = color
+        bsdf.inputs["Emission Strength"].default_value = emission
+    _materials[name] = mat
+    return mat
+
+
+class Asset:
+    """Accumulates primitives into a single multi-material mesh."""
+
+    def __init__(self, name):
+        self.name = name
+        self.bm = bmesh.new()
+        self.slots = []
+
+    def _slot(self, mat):
+        if mat not in self.slots:
+            self.slots.append(mat)
+        return self.slots.index(mat)
+
+    def _add(self, part, mat, loc, rot, scale, smooth, jitter=0.0):
+        transform = (
+            Matrix.Translation(Vector(loc))
+            @ Euler(rot).to_matrix().to_4x4()
+            @ Matrix.Diagonal((*scale, 1.0))
+        )
+        if jitter:
+            for v in part.verts:
+                v.co += Vector([random.uniform(-jitter, jitter) for _ in range(3)])
+        bmesh.ops.transform(part, matrix=transform, verts=part.verts)
+        slot = self._slot(mat)
+        for face in part.faces:
+            face.material_index = slot
+            face.smooth = smooth
+        tmp = bpy.data.meshes.new("tmp")
+        part.to_mesh(tmp)
+        part.free()
+        self.bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+
+    def sphere(self, radius, loc, mat, scale=(1, 1, 1), rot=(0, 0, 0), segments=20, rings=12, smooth=True):
+        part = bmesh.new()
+        bmesh.ops.create_uvsphere(part, u_segments=segments, v_segments=rings, radius=radius)
+        self._add(part, mat, loc, rot, scale, smooth)
+
+    def ico(self, radius, loc, mat, scale=(1, 1, 1), rot=(0, 0, 0), subdivisions=1, smooth=False, jitter=0.0):
+        part = bmesh.new()
+        bmesh.ops.create_icosphere(part, subdivisions=subdivisions, radius=radius)
+        self._add(part, mat, loc, rot, scale, smooth, jitter)
+
+    def box(self, size, loc, mat, rot=(0, 0, 0), bevel=0.0, smooth=False):
+        part = bmesh.new()
+        bmesh.ops.create_cube(part, size=1.0)
+        bmesh.ops.scale(part, vec=Vector(size), verts=part.verts)
+        if bevel:
+            bmesh.ops.bevel(part, geom=part.edges[:], offset=bevel, segments=4, profile=0.5, affect="EDGES")
+        self._add(part, mat, loc, rot, (1, 1, 1), smooth or bool(bevel))
+
+    def cone(self, r_bottom, r_top, depth, loc, mat, rot=(0, 0, 0), segments=14, smooth=True, jitter=0.0):
+        """A cylinder when both radii match; its base sits at loc."""
+        part = bmesh.new()
+        bmesh.ops.create_cone(
+            part, cap_ends=True, segments=segments, radius1=r_bottom, radius2=r_top, depth=depth,
+            matrix=Matrix.Translation((0, 0, depth / 2)),
+        )
+        self._add(part, mat, loc, rot, (1, 1, 1), smooth, jitter)
+
+    def torus(self, major, minor, loc, mat, rot=(0, 0, 0), scale=(1, 1, 1), major_segments=24, minor_segments=8):
+        part = bmesh.new()
+        rings = []
+        for i in range(major_segments):
+            a = 2 * math.pi * i / major_segments
+            ring = []
+            for j in range(minor_segments):
+                b = 2 * math.pi * j / minor_segments
+                r = major + minor * math.cos(b)
+                ring.append(part.verts.new((r * math.cos(a), r * math.sin(a), minor * math.sin(b))))
+            rings.append(ring)
+        for i in range(major_segments):
+            for j in range(minor_segments):
+                ni, nj = (i + 1) % major_segments, (j + 1) % minor_segments
+                part.faces.new((rings[i][j], rings[ni][j], rings[ni][nj], rings[i][nj]))
+        self._add(part, mat, loc, rot, scale, True)
+
+    def build(self, parent=None, loc=(0, 0, 0)):
+        bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
+        mesh = bpy.data.meshes.new(self.name)
+        self.bm.to_mesh(mesh)
+        self.bm.free()
+        for mat in self.slots:
+            mesh.materials.append(mat)
+        obj = bpy.data.objects.new(self.name, mesh)
+        bpy.context.scene.collection.objects.link(obj)
+        obj.location = loc
+        if parent:
+            obj.parent = parent
+        return obj
+
+
+# ---------------------------------------------------------------- palette
+
+CORAL = material("coral", "#e0805a")
+CORAL_DARK = material("coral_dark", "#c4623f")
+CREAM = material("cream", "#f6e9d4")
+MINT = material("mint", "#7fd6ba")
+MINT_DARK = material("mint_dark", "#4fa58c")
+SLATE = material("slate", "#3a4250")
+SLATE_DARK = material("slate_dark", "#262c36")
+SCREEN = material("screen", "#1d2530", roughness=0.3)
+GLOW_CYAN = material("glow_cyan", "#8ff3ff", emission=2.5)
+GLOW_YELLOW = material("glow_yellow", "#ffe28a", emission=2.5)
+GLOW_BLUE = material("glow_blue", "#7fb0ff", emission=2.5)
+GLOW_GREEN = material("glow_green", "#8dffb0", emission=2.0)
+GEM = material("gem", "#7d9bff", roughness=0.35)
+GEM_DARK = material("gem_dark", "#5a74d6", roughness=0.35)
+WHITE = material("white", "#fbfbff")
+LILAC = material("lilac", "#b9b3d6")
+PINK = material("pink", "#ff9fae")
+INK = material("ink", "#1b1b22", roughness=0.4)
+GOLD = material("gold", "#f2c14e", roughness=0.4)
+BROWN = material("brown", "#7a5238")
+WOOD = material("wood", "#a9764a")
+WOOD_DARK = material("wood_dark", "#7d5433")
+GRASS = material("grass", "#8fd16a")
+GRASS_DARK = material("grass_dark", "#6fb552")
+LEAF = material("leaf", "#5fae5a")
+LEAF_DARK = material("leaf_dark", "#4a9550")
+LEAF_LIGHT = material("leaf_light", "#86cc6a")
+PETAL = material("petal", "#ff8fb1")
+POLLEN = material("pollen", "#ffd84a")
+WATER = material("water", "#7fc8f0", emission=0.25, roughness=0.2)
+CACTUS = material("cactus", "#5aa469")
+CAP = material("cap", "#e0564f")
+SNOW = material("snow", "#fbfdff")
+CARROT = material("carrot", "#ff9a3c")
+CRYSTAL = material("crystal", "#8ff3ff", emission=1.6, roughness=0.3)
+LAMP = material("lamp", "#ffd98a", emission=2.4)
+DIRT = material("dirt", "#9a6b46")
+ROCK = material("rock", "#8c8794")
+ROCK_DARK = material("rock_dark", "#6f6a78")
+STONE = material("stone", "#b9b6c2")
+IRON = material("iron", "#565b66", roughness=0.45)
+FIRE = material("fire", "#ff8a3c", emission=3.0)
+FIRE_CORE = material("fire_core", "#ffd76a", emission=3.5)
+SUN = material("sun", "#ffd66b", emission=0.75, roughness=0.9)
+SUN_RAY = material("sun_ray", "#ffc46b", emission=0.6, roughness=0.9)
+MOON = material("moon", "#eef1ff", emission=0.55, roughness=0.9)
+MOON_CRATER = material("moon_crater", "#d5daf2", emission=0.45, roughness=0.9)
+BOOK_COLORS = [
+    material("book_red", "#d9534f"),
+    material("book_blue", "#4f8fd9"),
+    material("book_yellow", "#e8c14a"),
+    material("book_green", "#5fb37a"),
+    material("book_purple", "#9a6fd0"),
+]
+
+# ---------------------------------------------------------------- characters
+# Front of a character is -Y in Blender, which becomes +Z in glTF.
+
+HEAD_CENTER_Z = 0.40
+
+
+def eyes(parent, name, mat, front_y, spacing=0.15, z=HEAD_CENTER_Z + 0.02, size=(0.055, 0.035, 0.075)):
+    """Eyes stay separate objects so the app can blink them."""
+    for side, x in (("l", -spacing), ("r", spacing)):
+        eye = Asset(f"{name}_eye_{side}")
+        eye.sphere(1.0, (0, 0, 0), mat, scale=size, segments=12, rings=8)
+        eye.build(parent=parent, loc=(x, front_y, z))
+
+
+def cheeks(asset, front_y, spacing=0.26, z=HEAD_CENTER_Z - 0.08):
+    for x in (-spacing, spacing):
+        asset.sphere(0.06, (x, front_y, z), PINK, scale=(1, 0.35, 0.7), segments=12, rings=8)
+
+
+def head_claude():
+    a = Asset("head_claude")
+    a.sphere(0.42, (0, 0, HEAD_CENTER_Z), CORAL, scale=(1, 0.95, 0.92))
+    for x, lean, height in ((-0.1, 0.5, 0.2), (0.0, 0.0, 0.27), (0.1, -0.5, 0.2)):
+        a.cone(0.06, 0.012, height, (x, 0, 0.74), CORAL_DARK, rot=(0, -lean, 0), segments=10)
+    cheeks(a, -0.33)
+    head = a.build()
+    eyes(head, "head_claude", INK, -0.385)
+    return head
+
+
+def head_gpt():
+    a = Asset("head_gpt")
+    a.box((0.74, 0.62, 0.62), (0, 0, HEAD_CENTER_Z), MINT, bevel=0.15)
+    a.box((0.54, 0.06, 0.34), (0, -0.30, HEAD_CENTER_Z), SCREEN, bevel=0.025)
+    a.cone(0.018, 0.018, 0.2, (0, 0, 0.70), MINT_DARK, segments=8)
+    a.sphere(0.055, (0, 0, 0.93), GLOW_YELLOW, segments=12, rings=8)
+    for x in (-0.39, 0.39):
+        a.cone(0.09, 0.09, 0.06, (x, 0, HEAD_CENTER_Z), MINT_DARK, rot=(0, math.copysign(math.pi / 2, x), 0))
+    head = a.build()
+    eyes(head, "head_gpt", GLOW_CYAN, -0.335, spacing=0.13, z=HEAD_CENTER_Z, size=(0.05, 0.02, 0.07))
+    return head
+
+
+def head_gemini():
+    a = Asset("head_gemini")
+    a.ico(0.45, (0, 0, HEAD_CENTER_Z), GEM, subdivisions=2, smooth=False, scale=(1, 0.95, 0.95))
+    # A four-point sparkle hovering above the gem.
+    for scale in ((0.05, 0.05, 0.2), (0.2, 0.05, 0.05)):
+        a.ico(1.0, (0, 0, 1.03), GLOW_YELLOW, subdivisions=1, scale=scale)
+    cheeks(a, -0.36)
+    head = a.build()
+    eyes(head, "head_gemini", INK, -0.41)
+    return head
+
+
+def head_other():
+    a = Asset("head_other")
+    a.sphere(0.42, (0, 0, HEAD_CENTER_Z), LILAC, scale=(1, 0.95, 0.92))
+    a.cone(0.014, 0.014, 0.13, (0, 0, 0.76), LEAF, segments=6)
+    a.sphere(0.09, (0.07, 0, 0.92), LEAF, scale=(1, 0.3, 0.55), rot=(0, 0.6, 0), segments=12, rings=8)
+    cheeks(a, -0.33)
+    head = a.build()
+    eyes(head, "head_other", INK, -0.385)
+    return head
+
+
+def body_claude():
+    a = Asset("body_claude")
+    a.sphere(1.0, (0, 0, 0.40), CREAM, scale=(0.30, 0.27, 0.34))
+    a.torus(0.2, 0.065, (0, 0, 0.66), CORAL, scale=(1, 1, 0.8))
+    a.sphere(0.07, (0.16, -0.2, 0.6), CORAL, scale=(1, 0.6, 1.5), rot=(0.3, 0, 0.3), segments=10, rings=8)
+    for x in (-0.31, 0.31):
+        a.sphere(0.085, (x, 0, 0.42), CREAM, scale=(0.8, 0.8, 1.3), segments=12, rings=8)
+    for x in (-0.13, 0.13):
+        a.sphere(0.11, (x, -0.03, 0.07), BROWN, scale=(1, 1.3, 0.65), segments=12, rings=8)
+    return a.build()
+
+
+def body_codex():
+    a = Asset("body_codex")
+    a.box((0.56, 0.46, 0.58), (0, 0, 0.42), SLATE, bevel=0.14)
+    a.box((0.26, 0.04, 0.16), (0, -0.225, 0.46), SCREEN, bevel=0.02)
+    a.sphere(0.035, (-0.05, -0.245, 0.46), GLOW_CYAN, segments=10, rings=6)
+    a.sphere(0.035, (0.05, -0.245, 0.46), GLOW_GREEN, segments=10, rings=6)
+    a.torus(0.19, 0.045, (0, 0, 0.70), MINT_DARK)
+    for x in (-0.33, 0.33):
+        a.box((0.12, 0.14, 0.3), (x, 0, 0.42), SLATE_DARK, bevel=0.045)
+    for x in (-0.14, 0.14):
+        a.box((0.2, 0.28, 0.14), (x, -0.03, 0.07), SLATE_DARK, bevel=0.05)
+    return a.build()
+
+
+def body_antigravity():
+    """No feet: it floats above a glowing ring."""
+    a = Asset("body_antigravity")
+    a.sphere(1.0, (0, 0, 0.48), WHITE, scale=(0.29, 0.27, 0.27))
+    a.cone(0.03, 0.262, 0.3, (0, 0, 0.2), WHITE, segments=20)
+    a.torus(0.2, 0.06, (0, 0, 0.68), GEM, scale=(1, 1, 0.8))
+    for x in (-0.3, 0.3):
+        a.sphere(0.08, (x, 0, 0.5), WHITE, scale=(0.8, 0.8, 1.2), segments=12, rings=8)
+    a.torus(0.24, 0.03, (0, 0, 0.06), GLOW_BLUE)
+    return a.build()
+
+
+def crown():
+    a = Asset("crown")
+    a.torus(0.13, 0.03, (0, 0, 0.03), GOLD, major_segments=16, minor_segments=6)
+    for i in range(5):
+        angle = 2 * math.pi * i / 5
+        a.cone(0.04, 0.0, 0.12, (0.13 * math.cos(angle), 0.13 * math.sin(angle), 0.03), GOLD, segments=6, smooth=False)
+    return a.build()
+
+
+# Model accessories: each has its origin where it meets the top of the head.
+
+HAT = material("hat", "#7a5bd6")
+HAT_DARK = material("hat_dark", "#5a3fb0")
+NAVY = material("navy", "#2f3f73")
+NEON_PINK = material("neon_pink", "#ff5fd2", emission=2.6)
+NEON_CYAN = material("neon_cyan", "#4ff0ff", emission=2.6)
+RED = material("red", "#e0564f")
+
+
+def wizard_hat():
+    """Storyteller's hat for the Fable and Mythos models."""
+    a = Asset("wizard_hat")
+    a.torus(0.36, 0.05, (0, 0, 0.0), HAT_DARK, scale=(1, 1, 0.5), major_segments=18, minor_segments=6)
+    a.cone(0.33, 0.12, 0.34, (0, 0, 0.0), HAT, segments=14)
+    a.cone(0.12, 0.02, 0.3, (0.0, 0.03, 0.32), HAT, rot=(-0.5, 0, 0), segments=10)
+    a.sphere(0.045, (0, 0.17, 0.58), GLOW_YELLOW, segments=8, rings=6)
+    for scale in ((0.03, 0.02, 0.11), (0.11, 0.02, 0.03)):
+        a.ico(1.0, (0, -0.3, 0.17), GLOW_YELLOW, subdivisions=1, scale=scale)
+    return a.build()
+
+
+def wreath():
+    """Golden laurel for Opus, the maestro."""
+    a = Asset("wreath")
+    for i in range(12):
+        angle = 2 * math.pi * i / 12
+        # Leave the front open, as on a real laurel wreath.
+        if abs(angle - 1.5 * math.pi) < 0.4:
+            continue
+        a.sphere(1.0, (0.33 * math.cos(angle), 0.33 * math.sin(angle), -0.04), GOLD,
+                 scale=(0.1, 0.045, 0.06), rot=(0.5, 0, angle + math.pi / 2), segments=8, rings=4)
+    return a.build()
+
+
+def beret():
+    """Poet's beret with a quill for Sonnet."""
+    a = Asset("beret")
+    a.sphere(0.36, (0.07, 0.02, 0.0), NAVY, scale=(1, 1, 0.34), segments=14, rings=8)
+    a.cone(0.02, 0.015, 0.07, (0.07, 0.02, 0.11), NAVY, segments=6)
+    a.cone(0.012, 0.004, 0.5, (-0.3, 0.12, -0.12), CREAM, rot=(0.25, -0.5, 0), segments=5)
+    a.sphere(1.0, (-0.44, 0.19, 0.2), WHITE, scale=(0.07, 0.02, 0.2), rot=(0.25, -0.5, 0), segments=8, rings=4)
+    return a.build()
+
+
+def sprout():
+    """A single young shoot for Haiku: small and quick."""
+    a = Asset("sprout")
+    a.cone(0.022, 0.016, 0.22, (0, 0, -0.02), LEAF_DARK, segments=6)
+    for side in (-1, 1):
+        a.sphere(1.0, (side * 0.11, 0, 0.24), LEAF_LIGHT, scale=(0.12, 0.05, 0.035), rot=(0, -side * 0.5, 0), segments=8, rings=4)
+    return a.build()
+
+
+def headphones():
+    """Coder's headset for the Codex models; the robot head is 0.74 wide."""
+    a = Asset("headphones")
+    a.torus(0.4, 0.035, (0, 0, -0.31), SLATE_DARK, rot=(math.pi / 2, 0, 0), major_segments=20, minor_segments=6)
+    for side in (-1, 1):
+        a.cone(0.13, 0.13, 0.1, (side * 0.36, 0, -0.31), SLATE, rot=(0, side * math.pi / 2, 0), segments=12)
+        a.cone(0.08, 0.08, 0.02, (side * 0.46, 0, -0.31), GLOW_CYAN, rot=(0, side * math.pi / 2, 0), segments=10)
+    a.cone(0.012, 0.012, 0.3, (0.4, -0.02, -0.4), SLATE_DARK, rot=(1.9, 0, 0.4), segments=5)
+    a.sphere(0.035, (0.29, -0.29, -0.5), SLATE, segments=6, rings=4)
+    return a.build()
+
+
+def propeller():
+    """Propeller beanie for the mini and nano models; the app spins it."""
+    a = Asset("propeller")
+    a.sphere(0.22, (0, 0, -0.02), RED, scale=(1, 1, 0.5), segments=12, rings=6)
+    a.cone(0.018, 0.018, 0.12, (0, 0, 0.07), IRON, segments=6)
+    for side, mat in ((-1, GLOW_YELLOW), (1, GLOW_CYAN)):
+        a.sphere(1.0, (side * 0.15, 0, 0.19), mat, scale=(0.15, 0.05, 0.012), segments=8, rings=4)
+    a.sphere(0.03, (0, 0, 0.19), IRON, segments=6, rings=4)
+    return a.build()
+
+
+def saturn_ring():
+    """A tilted planetary ring for the Pro tier of the gem models; the gem's centre is 0.43 below."""
+    a = Asset("saturn_ring")
+    a.torus(0.62, 0.045, (0, 0, -0.43), GOLD, rot=(0.35, 0.2, 0), scale=(1, 1, 0.35), major_segments=28, minor_segments=6)
+    a.sphere(0.06, (0.6, 0.05, -0.36), GLOW_YELLOW, segments=8, rings=6)
+    return a.build()
+
+
+def bolt():
+    """Lightning for the Flash models."""
+    a = Asset("bolt")
+    for x, z, lean in ((0.03, 0.3, -0.5), (-0.03, 0.17, 0.5), (0.03, 0.04, -0.5)):
+        a.box((0.09, 0.05, 0.2), (x, 0, z), GLOW_YELLOW, rot=(0, lean, 0))
+    return a.build()
+
+
+def neon_rings():
+    """Two crossed light tubes for the Neon models."""
+    a = Asset("neon_rings")
+    a.torus(0.58, 0.028, (0, 0, -0.43), NEON_PINK, rot=(0.5, 0.35, 0), major_segments=28, minor_segments=6)
+    a.torus(0.58, 0.028, (0, 0, -0.43), NEON_CYAN, rot=(-0.45, -0.4, 0), major_segments=28, minor_segments=6)
+    return a.build()
+
+
+def mini():
+    """Crowd stand-in: the body is white so the app can tint each instance."""
+    a = Asset("mini")
+    a.sphere(1.0, (0, 0, 0.2), WHITE, scale=(0.2, 0.19, 0.2), segments=12, rings=8)
+    a.sphere(0.05, (0, 0, 0.42), WHITE, scale=(0.6, 0.6, 1.2), segments=8, rings=6)
+    for x in (-0.07, 0.07):
+        a.sphere(1.0, (x, -0.175, 0.23), INK, scale=(0.028, 0.02, 0.04), segments=8, rings=6)
+        a.sphere(0.05, (x * 1.4, -0.02, 0.03), INK, scale=(1, 1.3, 0.6), segments=8, rings=6)
+    return a.build()
+
+
+def parachute():
+    """Dandelion-seed canopy; its origin is where the passenger hangs."""
+    a = Asset("parachute")
+    a.cone(0.012, 0.012, 0.75, (0, 0, 0), WOOD, segments=6)
+    a.sphere(0.07, (0, 0, 0.75), CREAM, segments=10, rings=6)
+    for i in range(10):
+        angle = 2 * math.pi * i / 10
+        tip = (0.5 * math.cos(angle), 0.5 * math.sin(angle), 0.98)
+        a.cone(0.008, 0.008, 0.56, (0, 0, 0.75), WHITE, rot=(0, 1.1, angle), segments=5)
+        a.sphere(0.075, tip, WHITE, segments=8, rings=6)
+    a.sphere(0.09, (0, 0, 1.08), WHITE, segments=8, rings=6)
+    return a.build()
+
+
+def jar():
+    """Open frame of a usage gauge; the liquid is a separate asset the app scales."""
+    a = Asset("jar")
+    a.cone(0.32, 0.3, 0.1, (0, 0, 0), STONE, segments=12, smooth=False)
+    for i in range(4):
+        angle = math.pi / 4 + i * math.pi / 2
+        a.cone(0.022, 0.022, 1.06, (0.27 * math.cos(angle), 0.27 * math.sin(angle), 0.1), IRON, segments=6)
+    a.cone(0.3, 0.32, 0.08, (0, 0, 1.16), STONE, segments=12, smooth=False)
+    a.sphere(0.08, (0, 0, 1.28), GOLD, segments=10, rings=6)
+    return a.build()
+
+
+def liquid():
+    """One unit tall with its origin at the bottom, white so the app can colour it."""
+    a = Asset("liquid")
+    a.cone(0.22, 0.22, 1.0, (0, 0, 0), WHITE, segments=14)
+    return a.build()
+
+
+def sun():
+    """Same soft, rounded volumes as the clouds: a warm ball ringed by small puffs instead of spikes."""
+    a = Asset("sun")
+    a.ico(1.0, (0, 0, 0), SUN, subdivisions=3, smooth=True)
+    for i in range(9):
+        angle = 2 * math.pi * i / 9
+        radius = 0.3 if i % 2 else 0.22
+        a.ico(radius, (1.5 * math.cos(angle), 0, 1.5 * math.sin(angle)), SUN_RAY, subdivisions=2, smooth=True)
+    return a.build()
+
+
+def moon():
+    a = Asset("moon")
+    a.ico(1.0, (0, 0, 0), MOON, subdivisions=3, smooth=True)
+    # Shallow craters that barely break the silhouette, on the side facing the viewer.
+    for x, z, r in ((0.42, 0.38, 0.26), (-0.48, 0.45, 0.17), (0.12, -0.55, 0.21), (-0.55, -0.3, 0.13)):
+        y = -math.sqrt(max(0.0, 1 - x * x - z * z)) * 0.93
+        a.ico(r, (x, y, z), MOON_CRATER, subdivisions=2, smooth=True, scale=(1, 0.45, 1))
+    return a.build()
+
+
+# ---------------------------------------------------------------- world
+
+
+def island_top(a, sides):
+    """The part every island shares: a flat walkable disc of radius 5 on a wedge of grass and dirt."""
+    a.cone(4.9, 5.3, 0.5, (0, 0, -0.5), GRASS, segments=sides, smooth=False, jitter=0.12)
+    a.cone(4.4, 4.95, 0.7, (0, 0, -1.15), DIRT, segments=sides, smooth=False, jitter=0.1)
+    a.cone(5.0, 5.0, 0.02, (0, 0, -0.02), GRASS, segments=sides, smooth=False)
+    a.cone(1.5, 1.5, 0.03, (0, 0, -0.015), GRASS_DARK, segments=14, smooth=False)
+
+
+def island_a():
+    """Classic: one tapering root of rock."""
+    a = Asset("island_a")
+    island_top(a, 11)
+    a.cone(0.5, 4.5, 4.2, (0, 0, -5.3), ROCK, segments=9, smooth=False, jitter=0.22)
+    for x, y, z, r in ((2.6, 1.4, -2.4, 0.9), (-2.2, -1.9, -2.9, 1.1), (-1.0, 2.6, -2.0, 0.7), (1.2, -2.8, -3.4, 0.6)):
+        a.ico(r, (x, y, z), ROCK_DARK, subdivisions=1, scale=(1, 1, 1.4), jitter=0.12)
+    return a.build()
+
+
+def island_b():
+    """Chunky: a shallow bowl packed with boulders."""
+    a = Asset("island_b")
+    island_top(a, 9)
+    a.cone(2.6, 4.5, 2.1, (0, 0, -3.2), ROCK, segments=8, smooth=False, jitter=0.25)
+    a.cone(0.9, 2.7, 1.3, (0.2, -0.1, -4.4), ROCK_DARK, segments=7, smooth=False, jitter=0.2)
+    for i in range(7):
+        angle = 2 * math.pi * i / 7 + 0.3
+        radius = 2.4 + (i % 3) * 0.5
+        a.ico(0.8 + (i % 2) * 0.35, (radius * math.cos(angle), radius * math.sin(angle), -2.2 - (i % 3) * 0.5),
+              ROCK_DARK if i % 2 else ROCK, subdivisions=1, scale=(1, 1, 1.2), jitter=0.14)
+    return a.build()
+
+
+def island_c():
+    """Spire: a long needle with two smaller ones, and crystals caught in the rock."""
+    a = Asset("island_c")
+    island_top(a, 13)
+    a.cone(1.6, 4.5, 2.0, (0, 0, -3.1), ROCK, segments=10, smooth=False, jitter=0.2)
+    a.cone(0.08, 1.7, 5.4, (0.1, 0, -8.4), ROCK, segments=7, smooth=False, jitter=0.12)
+    a.cone(0.06, 0.9, 3.0, (1.9, 0.8, -5.6), ROCK_DARK, segments=6, smooth=False, jitter=0.1)
+    a.cone(0.06, 0.8, 2.4, (-1.7, -1.2, -5.1), ROCK_DARK, segments=6, smooth=False, jitter=0.1)
+    for x, y, z, tilt in ((2.9, -1.0, -2.2, 0.5), (-2.6, 1.6, -2.4, -0.6), (0.6, 2.9, -2.6, 0.3)):
+        a.ico(0.3, (x, y, z), CRYSTAL, subdivisions=1, scale=(0.6, 0.6, 2.0), rot=(tilt, tilt * 0.7, 0))
+    return a.build()
+
+
+def island_d():
+    """Twin: a smaller rock rides alongside, joined by a ledge."""
+    a = Asset("island_d")
+    island_top(a, 10)
+    a.cone(0.7, 4.5, 3.6, (0, 0, -4.7), ROCK, segments=8, smooth=False, jitter=0.22)
+    for x, y, z, r in ((-2.4, 1.8, -2.5, 1.0), (1.6, 2.4, -2.9, 0.8)):
+        a.ico(r, (x, y, z), ROCK_DARK, subdivisions=1, scale=(1, 1, 1.4), jitter=0.12)
+    # The satellite sits beyond the rim, below the walkable disc, so nothing walks into it.
+    cx, cy = 5.9, -2.6
+    a.cone(1.25, 1.45, 0.35, (cx, cy, -1.05), GRASS, segments=7, smooth=False, jitter=0.06)
+    a.cone(0.15, 1.2, 1.9, (cx, cy, -2.95), ROCK, segments=6, smooth=False, jitter=0.12)
+    a.box((1.6, 0.5, 0.16), (4.95, -2.15, -0.75), WOOD, rot=(0, 0.28, -0.42))
+    return a.build()
+
+
+def library():
+    a = Asset("library")
+    a.box((1.7, 0.5, 1.7), (0, 0.05, 0.85), WOOD_DARK, bevel=0.03)
+    for row in range(3):
+        z = 0.2 + row * 0.52
+        a.box((1.5, 0.42, 0.42), (0, -0.04, z + 0.21), WOOD)
+        x = -0.68
+        while x < 0.62:
+            width = random.uniform(0.07, 0.13)
+            height = random.uniform(0.26, 0.38)
+            a.box((width, 0.3, height), (x + width / 2, -0.14, z + height / 2), random.choice(BOOK_COLORS))
+            x += width + 0.012
+    a.box((1.8, 0.58, 0.08), (0, 0.05, 1.73), WOOD, bevel=0.02)
+    # An open book on a small lectern invites the reader.
+    a.cone(0.06, 0.06, 0.6, (0.0, -1.0, 0), WOOD_DARK, segments=8)
+    a.box((0.5, 0.36, 0.05), (0, -1.0, 0.63), WOOD, rot=(0.35, 0, 0))
+    a.box((0.42, 0.28, 0.03), (0, -1.01, 0.67), CREAM, rot=(0.35, 0, 0))
+    return a.build()
+
+
+def workshop():
+    a = Asset("workshop")
+    a.box((1.6, 0.7, 0.1), (0, 0, 0.72), WOOD, bevel=0.02)
+    for x in (-0.7, 0.7):
+        for y in (-0.26, 0.26):
+            a.box((0.1, 0.1, 0.68), (x, y, 0.34), WOOD_DARK)
+    a.box((1.4, 0.06, 0.5), (0, 0.33, 1.05), WOOD_DARK)
+    a.box((0.36, 0.2, 0.1), (-0.35, 0, 0.82), IRON, bevel=0.02)
+    a.box((0.2, 0.14, 0.1), (-0.35, 0, 0.92), IRON)
+    a.box((0.5, 0.2, 0.08), (-0.35, 0, 1.01), IRON, bevel=0.02)
+    a.cone(0.022, 0.022, 0.4, (0.25, -0.05, 0.8), WOOD_DARK, rot=(0, 1.2, 0.4), segments=8)
+    a.box((0.16, 0.1, 0.1), (0.42, 0.03, 0.93), IRON, rot=(0, 1.2, 0.4), bevel=0.015)
+    for x, color in ((0.1, GLOW_YELLOW), (0.3, GLOW_CYAN), (0.5, CORAL)):
+        a.box((0.12, 0.03, 0.26), (x, 0.29, 1.08), color)
+    a.cone(0.16, 0.2, 0.22, (0.62, -0.1, 0.77), IRON, segments=10)
+    return a.build()
+
+
+def console():
+    a = Asset("console")
+    a.box((1.5, 0.7, 0.08), (0, 0, 0.7), SLATE, bevel=0.02)
+    for x in (-0.65, 0.65):
+        a.box((0.08, 0.6, 0.68), (x, 0, 0.34), SLATE_DARK)
+    a.box((1.0, 0.08, 0.62), (0, 0.18, 1.15), SLATE_DARK, bevel=0.03)
+    a.box((0.9, 0.02, 0.52), (0, 0.135, 1.15), GLOW_GREEN)
+    a.box((0.12, 0.1, 0.16), (0, 0.2, 0.8), SLATE_DARK)
+    a.box((0.6, 0.2, 0.03), (0, -0.15, 0.755), SCREEN, bevel=0.01)
+    a.box((0.34, 0.6, 0.9), (1.05, 0.05, 0.45), SLATE_DARK, bevel=0.04)
+    for i, color in enumerate((GLOW_GREEN, GLOW_CYAN, GLOW_YELLOW)):
+        a.sphere(0.03, (1.0 + i * 0.06, -0.255, 0.75), color, segments=8, rings=6)
+    return a.build()
+
+
+def observatory():
+    a = Asset("observatory")
+    a.cone(0.85, 0.8, 0.8, (0, 0, 0), STONE, segments=12, smooth=False)
+    a.sphere(0.8, (0, 0, 0.8), WHITE, scale=(1, 1, 0.85), segments=16, rings=10)
+    a.torus(0.8, 0.05, (0, 0, 0.8), GEM_DARK, major_segments=16, minor_segments=6)
+    a.box((0.3, 0.06, 0.5), (0, -0.8, 0.32), WOOD_DARK, bevel=0.02)
+    a.cone(0.13, 0.17, 1.1, (0, 0.1, 1.2), GEM_DARK, rot=(0.7, 0, 0), segments=12)
+    a.torus(0.17, 0.03, (0, -0.61, 2.04), GOLD, rot=(0.7, 0, 0), major_segments=12, minor_segments=6)
+    return a.build()
+
+
+def campfire():
+    a = Asset("campfire")
+    for i in range(8):
+        angle = 2 * math.pi * i / 8
+        a.ico(0.14, (0.5 * math.cos(angle), 0.5 * math.sin(angle), 0.07), STONE, subdivisions=1, scale=(1, 1, 0.7), jitter=0.02)
+    for angle in (0.0, 1.05, 2.1):
+        a.cone(0.07, 0.07, 0.7, (-0.33 * math.cos(angle), -0.33 * math.sin(angle), 0.07), WOOD_DARK,
+               rot=(0, math.pi / 2 - 0.25, angle), segments=8)
+    return a.build()
+
+
+def flame():
+    a = Asset("flame")
+    a.cone(0.24, 0.0, 0.62, (0, 0, 0.12), FIRE, segments=7, smooth=False)
+    a.cone(0.14, 0.0, 0.38, (0.03, -0.02, 0.14), FIRE_CORE, segments=6, smooth=False)
+    return a.build()
+
+
+def tree():
+    a = Asset("tree")
+    a.cone(0.16, 0.1, 0.9, (0, 0, 0), WOOD_DARK, segments=7, smooth=False)
+    a.ico(0.62, (0, 0, 1.25), LEAF, subdivisions=1, jitter=0.05)
+    a.ico(0.45, (0.35, 0.1, 0.95), LEAF_DARK, subdivisions=1, jitter=0.04)
+    a.ico(0.4, (-0.32, -0.12, 1.0), LEAF_DARK, subdivisions=1, jitter=0.04)
+    a.ico(0.36, (0.05, 0.05, 1.75), LEAF_LIGHT, subdivisions=1, jitter=0.04)
+    return a.build()
+
+
+def pine():
+    a = Asset("pine")
+    a.cone(0.13, 0.09, 0.5, (0, 0, 0), WOOD_DARK, segments=7, smooth=False)
+    for i, (radius, height, z) in enumerate(((0.62, 0.8, 0.4), (0.48, 0.75, 0.95), (0.33, 0.7, 1.5))):
+        a.cone(radius, 0.0, height, (0, 0, z), LEAF_DARK if i % 2 else LEAF, segments=8, smooth=False, jitter=0.02)
+    return a.build()
+
+
+def cactus():
+    a = Asset("cactus")
+    a.cone(0.2, 0.18, 1.1, (0, 0, 0), CACTUS, segments=9)
+    a.sphere(0.18, (0, 0, 1.1), CACTUS, segments=10, rings=6)
+    for side, z, length in ((1, 0.45, 0.42), (-1, 0.62, 0.34)):
+        a.cone(0.1, 0.1, 0.3, (side * 0.17, 0, z), CACTUS, rot=(0, side * math.pi / 2, 0), segments=8)
+        a.cone(0.1, 0.09, length, (side * 0.44, 0, z - 0.02), CACTUS, segments=8)
+        a.sphere(0.09, (side * 0.44, 0, z - 0.02 + length), CACTUS, segments=8, rings=6)
+    a.sphere(0.08, (0.05, -0.05, 1.3), PETAL, scale=(1, 1, 0.6), segments=8, rings=6)
+    return a.build()
+
+
+def mushroom():
+    a = Asset("mushroom")
+    a.cone(0.16, 0.11, 0.55, (0, 0, 0), CREAM, segments=9)
+    a.sphere(0.5, (0, 0, 0.55), CAP, scale=(1, 1, 0.62), segments=14, rings=8)
+    for x, y, z, r in ((0.2, -0.2, 0.78, 0.08), (-0.25, 0.05, 0.76, 0.07), (0.05, 0.3, 0.75, 0.06), (-0.05, -0.05, 0.85, 0.06)):
+        a.sphere(r, (x, y, z), WHITE, scale=(1, 1, 0.5), segments=8, rings=6)
+    a.cone(0.07, 0.05, 0.22, (0.5, 0.25, 0), CREAM, segments=7)
+    a.sphere(0.2, (0.5, 0.25, 0.22), CAP, scale=(1, 1, 0.62), segments=10, rings=6)
+    return a.build()
+
+
+def bush():
+    a = Asset("bush")
+    a.ico(0.36, (0, 0, 0.26), LEAF, subdivisions=1, jitter=0.04)
+    a.ico(0.27, (0.3, 0.08, 0.2), LEAF_DARK, subdivisions=1, jitter=0.03)
+    a.ico(0.24, (-0.27, -0.1, 0.18), LEAF_LIGHT, subdivisions=1, jitter=0.03)
+    return a.build()
+
+
+def flowers():
+    a = Asset("flowers")
+    for x, y, height in ((0, 0, 0.3), (0.22, 0.1, 0.24), (-0.18, 0.16, 0.27), (0.08, -0.22, 0.21), (-0.2, -0.14, 0.25)):
+        a.cone(0.014, 0.014, height, (x, y, 0), LEAF_DARK, segments=5)
+        a.sphere(0.075, (x, y, height), PETAL, scale=(1, 1, 0.55), segments=8, rings=6)
+        a.sphere(0.03, (x, y, height + 0.03), POLLEN, segments=6, rings=4)
+    return a.build()
+
+
+def pond():
+    a = Asset("pond")
+    a.cone(0.72, 0.72, 0.03, (0, 0, 0.005), WATER, segments=12, smooth=False)
+    for i in range(7):
+        angle = 2 * math.pi * i / 7
+        a.ico(0.13 + (i % 2) * 0.04, (0.76 * math.cos(angle), 0.76 * math.sin(angle), 0.05), STONE,
+              subdivisions=1, scale=(1, 1, 0.6), jitter=0.02)
+    a.sphere(0.13, (0.2, -0.15, 0.03), LEAF, scale=(1, 1, 0.12), segments=8, rings=4)
+    return a.build()
+
+
+def lantern():
+    a = Asset("lantern")
+    a.cone(0.13, 0.1, 0.12, (0, 0, 0), STONE, segments=6, smooth=False)
+    a.cone(0.04, 0.04, 0.75, (0, 0, 0.12), IRON, segments=6)
+    a.box((0.22, 0.22, 0.26), (0, 0, 1.0), LAMP, bevel=0.03)
+    a.cone(0.2, 0.0, 0.16, (0, 0, 1.13), IRON, segments=4, smooth=False)
+    return a.build()
+
+
+def crystal():
+    a = Asset("crystal")
+    for x, y, height, tilt in ((0, 0, 0.75, 0.0), (0.22, 0.08, 0.5, 0.35), (-0.2, 0.1, 0.42, -0.4), (0.03, -0.2, 0.34, 0.2)):
+        a.ico(0.16, (x, y, height / 2), CRYSTAL, subdivisions=1, scale=(0.8, 0.8, height / 0.32), rot=(tilt * 0.6, tilt, 0))
+    return a.build()
+
+
+def snowman():
+    a = Asset("snowman")
+    a.sphere(0.34, (0, 0, 0.3), SNOW, segments=14, rings=8)
+    a.sphere(0.25, (0, 0, 0.76), SNOW, segments=12, rings=8)
+    a.cone(0.045, 0.0, 0.22, (0, -0.24, 0.78), CARROT, rot=(math.pi / 2, 0, 0), segments=6)
+    for x in (-0.09, 0.09):
+        a.sphere(0.03, (x, -0.21, 0.86), INK, segments=6, rings=4)
+    a.torus(0.19, 0.045, (0, 0, 0.58), PETAL, major_segments=14, minor_segments=6)
+    return a.build()
+
+
+def palm():
+    a = Asset("palm")
+    for i in range(4):
+        a.cone(0.11 - i * 0.012, 0.1 - i * 0.012, 0.42, (i * 0.06, 0, i * 0.4), WOOD, rot=(0, 0.15, 0), segments=7, smooth=False)
+    top = (0.26, 0, 1.62)
+    for i in range(6):
+        angle = 2 * math.pi * i / 6
+        a.sphere(1.0, (top[0] + 0.42 * math.cos(angle), 0.42 * math.sin(angle), top[2] - 0.08), LEAF,
+                 scale=(0.5, 0.14, 0.05), rot=(0, 0.45, angle), segments=8, rings=4)
+    for x, y in ((0.08, 0.06), (-0.07, 0.05), (0.0, -0.09)):
+        a.sphere(0.07, (top[0] + x, y, top[2] - 0.12), WOOD_DARK, segments=6, rings=4)
+    return a.build()
+
+
+def pumpkin():
+    a = Asset("pumpkin")
+    for x, y, r in ((0, 0, 0.24), (0.36, 0.1, 0.17), (-0.1, 0.34, 0.14)):
+        a.sphere(r, (x, y, r * 0.8), CARROT, scale=(1, 1, 0.8), segments=10, rings=6)
+        a.cone(0.025, 0.02, 0.08, (x, y, r * 1.5), LEAF_DARK, segments=5)
+    return a.build()
+
+
+def cairn():
+    a = Asset("cairn")
+    for z, r in ((0.12, 0.3), (0.38, 0.23), (0.58, 0.17), (0.73, 0.11)):
+        a.ico(r, (0.02 * z, -0.02 * z, z), STONE, subdivisions=1, scale=(1, 1, 0.6), jitter=0.02)
+    return a.build()
+
+
+def flag():
+    """The cloth is white so the app can dye it in the colour of the CLI running the session."""
+    a = Asset("flag")
+    a.cone(0.035, 0.03, 1.7, (0, 0, 0), WOOD_DARK, segments=6)
+    a.sphere(0.06, (0, 0, 1.72), GOLD, segments=8, rings=6)
+    a.box((0.62, 0.03, 0.36), (0.33, 0, 1.45), material("cloth", "#ffffff"))
+    a.box((0.16, 0.03, 0.2), (0.7, 0, 1.45), _materials["cloth"], rot=(0, 0, 0))
+    return a.build()
+
+
+def stump():
+    a = Asset("stump")
+    a.cone(0.3, 0.25, 0.3, (0, 0, 0), WOOD_DARK, segments=9, smooth=False, jitter=0.02)
+    a.cone(0.22, 0.22, 0.02, (0, 0, 0.3), WOOD, segments=9, smooth=False)
+    a.ico(0.1, (0.3, 0.1, 0.06), CAP, subdivisions=1, scale=(1, 1, 0.7))
+    return a.build()
+
+
+def rock():
+    a = Asset("rock")
+    a.ico(0.38, (0, 0, 0.2), ROCK, subdivisions=1, scale=(1.2, 1, 0.75), jitter=0.05)
+    a.ico(0.22, (0.36, 0.1, 0.12), ROCK_DARK, subdivisions=1, jitter=0.04)
+    return a.build()
+
+
+def cloud():
+    a = Asset("cloud")
+    for x, y, z, r in ((0, 0, 0, 1.0), (1.0, 0.1, -0.1, 0.75), (-1.0, -0.1, -0.15, 0.7), (0.4, 0.2, 0.45, 0.65), (1.7, 0, -0.25, 0.45)):
+        a.ico(r, (x, y, z), WHITE, subdivisions=2, smooth=True, scale=(1, 0.8, 0.7))
+    return a.build()
+
+
+# ---------------------------------------------------------------- scene
+
+
+def render_preview(name, location, target, ortho_scale):
+    scene = bpy.context.scene
+    cam_data = bpy.data.cameras.new(name)
+    cam_data.type = "ORTHO"
+    cam_data.ortho_scale = ortho_scale
+    cam = bpy.data.objects.new(name, cam_data)
+    scene.collection.objects.link(cam)
+    cam.location = location
+    cam.rotation_euler = (Vector(target) - Vector(location)).to_track_quat("-Z", "Y").to_euler()
+    scene.camera = cam
+    scene.render.filepath = str(PREVIEW_DIR / f"{name}.png")
+    bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam)
+
+
+def setup_preview_lighting():
+    scene = bpy.context.scene
+    for engine in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "BLENDER_WORKBENCH"):
+        try:
+            scene.render.engine = engine
+            break
+        except TypeError:
+            continue
+    scene.render.resolution_x = 1400
+    scene.render.resolution_y = 800
+    world = bpy.data.worlds.new("sky")
+    world.use_nodes = True
+    background = world.node_tree.nodes.get("Background")
+    background.inputs["Color"].default_value = srgb("#bfe3ff")
+    background.inputs["Strength"].default_value = 1.0
+    scene.world = world
+    sun_data = bpy.data.lights.new("sun", "SUN")
+    sun_data.energy = 3.0
+    sun = bpy.data.objects.new("sun", sun_data)
+    sun.rotation_euler = (0.9, 0.0, 0.6)
+    scene.collection.objects.link(sun)
+    return sun
+
+
+def main():
+    builders = [
+        head_claude, head_gpt, head_gemini, head_other,
+        body_claude, body_codex, body_antigravity, crown, mini, parachute, jar, liquid, sun, moon,
+        wizard_hat, wreath, beret, sprout, headphones, propeller, saturn_ring, bolt, neon_rings,
+        island_a, island_b, island_c, island_d, library, workshop, console, observatory, campfire, flame,
+        tree, pine, cactus, mushroom, bush, flowers, pond, lantern, crystal, snowman, stump, palm, pumpkin, cairn, flag, rock, cloud,
+    ]
+    objects = {fn.__name__: fn() for fn in builders}
+
+    GLB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.export_scene.gltf(
+        filepath=str(GLB_PATH), export_format="GLB", export_apply=True, export_yup=True,
+        export_cameras=False, export_lights=False, export_animations=False,
+    )
+    print(f"Exported {len(objects)} assets to {GLB_PATH}")
+
+    if "--preview" not in sys.argv:
+        return
+
+    # Lay the assets out as they appear in the app; done after export so the GLB keeps clean origins.
+    lineup = [("body_claude", "head_claude"), ("body_codex", "head_gpt"), ("body_antigravity", "head_gemini"), ("body_claude", "head_other")]
+    for i, (body, head) in enumerate(lineup):
+        x = (i - 1.5) * 1.3
+        if i == 3:
+            copy = objects[body].copy()
+            bpy.context.scene.collection.objects.link(copy)
+            copy.location = (x, -20, 0)
+        else:
+            objects[body].location = (x, -20, 0)
+        objects[head].location = (x, -20, 0.70)
+    objects["mini"].location = (3.4, -20, 0)
+    objects["jar"].location = (5, -20, 0)
+    objects["sun"].location = (30, -20, 0)
+    objects["moon"].location = (34, -20, 0)
+    objects["liquid"].location = (6, -20, 0)
+    objects["parachute"].location = (-1.95, -20, 1.6)
+    objects["crown"].location = ((0 - 1.5) * 1.3, -20, 1.52)
+
+    for i, name in enumerate(("island_b", "island_c", "island_d")):
+        objects[name].location = (-30 - i * 14, 30, 0)
+    for i, name in enumerate(("pine", "cactus", "mushroom", "bush", "flowers", "pond", "lantern", "crystal", "snowman", "stump", "palm", "pumpkin", "cairn", "flag")):
+        objects[name].location = (-4.5 + i * 1.0, -24, 0)
+    objects["library"].location = (0, 3.4, 0)
+    objects["workshop"].location = (3.4, 0, 0)
+    objects["workshop"].rotation_euler = (0, 0, -math.pi / 2)
+    objects["console"].location = (-3.4, 0, 0)
+    objects["console"].rotation_euler = (0, 0, math.pi / 2)
+    objects["observatory"].location = (0, -3.3, 0)
+    objects["observatory"].rotation_euler = (0, 0, math.pi)
+    objects["flame"].location = (0, 0, 0)
+    objects["tree"].location = (3.0, 3.0, 0)
+    objects["rock"].location = (-3.0, 2.9, 0)
+    objects["cloud"].location = (-7, 2, 2)
+
+    lineup_models = [
+        ("body_claude", "head_claude", "wizard_hat", 0.79), ("body_claude", "head_claude", "wreath", 0.79),
+        ("body_claude", "head_claude", "beret", 0.79), ("body_claude", "head_claude", "sprout", 0.79),
+        ("body_codex", "head_gpt", "crown", 0.71), ("body_codex", "head_gpt", "headphones", 0.71),
+        ("body_codex", "head_gpt", "propeller", 0.71),
+        ("body_antigravity", "head_gemini", "saturn_ring", 0.83), ("body_antigravity", "head_gemini", "bolt", 0.83),
+        ("body_antigravity", "head_gemini", "neon_rings", 0.83),
+    ]
+    for i, (body, head, accessory, top) in enumerate(lineup_models):
+        x = (i - 4.5) * 1.25
+        for name, z in ((body, 0), (head, 0.70)):
+            copy = objects[name].copy()
+            bpy.context.scene.collection.objects.link(copy)
+            copy.location = (x, -60, z)
+            for child in objects[name].children:
+                eye = child.copy()
+                bpy.context.scene.collection.objects.link(eye)
+                eye.parent = copy
+        if accessory == "crown":
+            extra = objects[accessory].copy()
+            bpy.context.scene.collection.objects.link(extra)
+            extra.location = (x, -60, 0.70 + top)
+        else:
+            objects[accessory].location = (x, -60, 0.70 + top)
+
+    setup_preview_lighting()
+    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    render_preview("characters", (3.0, -27.0, 3.0), (0, -20, 0.6), 6.0)
+    render_preview("world", (11.0, -13.0, 10.0), (0, 0, -1.2), 16.0)
+    render_preview("decor", (2.0, -32.0, 4.0), (2.0, -24, 0.6), 15.5)
+    render_preview("models", (2.5, -70.0, 3.2), (0, -60, 0.8), 13.5)
+    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
+
+
+main()
