@@ -82,7 +82,9 @@ export function parseCodexRollout(text: string, now: number): UsageEntry | undef
       const resetsAt = typeof error.message === 'string' ? codexRetryTime(error.message) : undefined;
       const windows = window('limit', 100, resetsAt, now);
       const reached = windows[0]?.usedPercent === 100;
-      entry = { id: 'codex', label: 'Codex', provider: 'codex', windows, note: reached ? 'limit reached' : undefined, updatedAt: now };
+      // A blocked turn does not say the plan: keep the name an earlier line gave.
+      const label = entry?.label ?? 'Codex';
+      entry = { id: 'codex', label, provider: 'codex', windows, note: reached ? 'limit reached' : undefined, updatedAt: now };
       continue;
     }
 
@@ -98,13 +100,14 @@ export function parseCodexRollout(text: string, now: number): UsageEntry | undef
     }
     // A report without windows says nothing new: keep what an earlier line established.
     if (windows.length === 0 && entry) continue;
-    const plan = typeof limits.plan_type === 'string' ? `${limits.plan_type} plan` : undefined;
+    const plan = typeof limits.plan_type === 'string' && limits.plan_type ? limits.plan_type : undefined;
     entry = {
       id: 'codex',
-      label: 'Codex',
+      // Codex runs on a ChatGPT subscription, named after its plan: "plus" → ChatGPT Plus.
+      label: plan ? `ChatGPT ${plan[0]!.toUpperCase()}${plan.slice(1)}` : 'Codex',
       provider: 'codex',
       windows,
-      note: windows.length ? plan : [plan, 'no limits reported'].filter(Boolean).join(', '),
+      note: windows.length ? undefined : 'no limits reported',
       updatedAt: now,
     };
   }
@@ -175,6 +178,20 @@ export function parseCopilotUser(json: unknown, now: number): UsageEntry | undef
     note: count,
     updatedAt: now,
   };
+}
+
+/**
+ * "Claude Max", from the plan name Claude Code caches in ~/.claude.json. Only that one field is
+ * read; the file also holds account details that never leave it.
+ */
+function claudeLabel(): string {
+  try {
+    const plan = (JSON.parse(readFileSync(join(homedir(), '.claude.json'), 'utf8')) as { oauthAccount?: { planDisplayName?: unknown } })
+      .oauthAccount?.planDisplayName;
+    return typeof plan === 'string' && plan ? `Claude ${plan}` : 'Claude';
+  } catch {
+    return 'Claude';
+  }
 }
 
 function findAgy(): string {
@@ -262,12 +279,13 @@ export class UsageTracker {
       if (entry) this.merge([entry]);
     }, SLOW_REFRESH_MS);
     poll(() => this.refreshCodex(), CODEX_REFRESH_MS);
-    if (process.env.MODELOPIA_CLAUDE_POLL !== 'off') poll(() => this.refreshClaude(), 60_000);
+    // Opt-in: the probe spends a little of the plan, and the status line already reports for free.
+    if (process.env.MODELOPIA_CLAUDE_POLL === 'on') poll(() => this.refreshClaude(), 60_000);
   }
 
   setClaude(body: unknown): void {
     const entry = parseClaudeRateLimits(body, Date.now());
-    if (entry) this.merge([entry]);
+    if (entry) this.merge([{ ...entry, label: claudeLabel() }]);
   }
 
   private merge(entries: UsageEntry[]): void {
@@ -307,7 +325,7 @@ export class UsageTracker {
       child.stdin?.end();
     });
     const entry = parseClaudeStream(output, Date.now());
-    if (entry) this.merge([entry]);
+    if (entry) this.merge([{ ...entry, label: claudeLabel() }]);
   }
 
   private async refreshCodex(): Promise<void> {

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
@@ -11,8 +12,10 @@ import { Engine } from './engine.ts';
 import { UsageTracker } from './usage.ts';
 
 const PORT = Number(process.env.MODELOPIA_PORT) || DEFAULT_PORT;
-const HOST = '127.0.0.1';
 const DEV = process.argv.includes('--dev');
+// Opt-in: other devices on the network (a phone, a TV) can then watch, but only this machine reports.
+const LAN = process.argv.includes('--lan') || process.env.MODELOPIA_LAN === 'on';
+const HOST = LAN ? '0.0.0.0' : '127.0.0.1';
 const ROOT = resolve(import.meta.dirname, '..');
 const DIST = join(ROOT, 'dist');
 const MAX_BODY_BYTES = 16 * 1024;
@@ -26,6 +29,19 @@ const MIME: Record<string, string> = {
   '.png': 'image/png',
   '.glb': 'model/gltf-binary',
 };
+
+/** Addresses other devices can open, empty unless the server listens on the network. */
+function lanUrls(): string[] {
+  if (!LAN) return [];
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter((net) => net && net.family === 'IPv4' && !net.internal)
+    .map((net) => `http://${net!.address}:${PORT}`);
+}
+
+function isLoopback(address: string | undefined): boolean {
+  return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
 
 const engine = new Engine();
 const sockets = new Set<WebSocket>();
@@ -65,7 +81,8 @@ async function receive(req: IncomingMessage, res: ServerResponse, handler: (body
   // Hook scripts never send an Origin header; a browser page posting here always does.
   const fromBrowser = req.headers.origin !== undefined;
   const isJson = (req.headers['content-type'] ?? '').startsWith('application/json');
-  if (req.method !== 'POST' || fromBrowser || !isJson) {
+  // Hooks run on this machine; on the network, other devices only watch.
+  if (req.method !== 'POST' || fromBrowser || !isJson || !isLoopback(req.socket.remoteAddress)) {
     res.writeHead(400).end();
     return;
   }
@@ -98,7 +115,7 @@ async function serveStatic(pathname: string, res: ServerResponse): Promise<void>
 }
 
 const server = createServer((req, res) => {
-  const { pathname } = new URL(req.url ?? '/', `http://${HOST}`);
+  const { pathname } = new URL(req.url ?? '/', 'http://modelopia');
   const events = pathname.match(/^\/api\/events\/([a-z]+)$/);
   if (events) {
     void receive(req, res, (body) => ingest(events[1]!, body));
@@ -123,7 +140,7 @@ const vite = DEV
 const wss = new WebSocketServer({ noServer: true });
 
 server.on('upgrade', (req, socket, head) => {
-  const { pathname } = new URL(req.url ?? '/', `http://${HOST}`);
+  const { pathname } = new URL(req.url ?? '/', 'http://modelopia');
   if (pathname !== '/ws') {
     // In dev the remaining upgrades belong to Vite's HMR socket.
     if (!vite) socket.destroy();
@@ -138,7 +155,7 @@ server.on('upgrade', (req, socket, head) => {
     sockets.add(ws);
     ws.on('close', () => sockets.delete(ws));
     ws.on('error', () => sockets.delete(ws));
-    ws.send(JSON.stringify({ type: 'snapshot', agents: engine.snapshot(), usage: usage.list() } satisfies ServerMessage));
+    ws.send(JSON.stringify({ type: 'snapshot', agents: engine.snapshot(), usage: usage.list(), lan: lanUrls() } satisfies ServerMessage));
   });
 });
 
@@ -159,5 +176,6 @@ usage.start();
 setInterval(() => broadcast([{ type: 'usage', usage: usage.list() }]), 60_000);
 
 server.listen(PORT, HOST, () => {
-  console.log(`Modelopia is live at http://${HOST}:${PORT}${DEV ? ' (dev)' : ''}`);
+  console.log(`Modelopia is live at http://127.0.0.1:${PORT}${DEV ? ' (dev)' : ''}`);
+  for (const url of lanUrls()) console.log(`  on your network: ${url}`);
 });

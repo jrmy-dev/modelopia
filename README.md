@@ -85,13 +85,23 @@ everything with `npm run hooks uninstall`.
 | --- | --- | --- |
 | `MODELOPIA_PORT` | `4517` | Port shared by the server, the hooks and the simulator |
 | `MODELOPIA_IGNORE` | `observer-sessions` | Comma-separated project names whose sessions are ignored |
-| `MODELOPIA_CLAUDE_POLL` | on | Set to `off` to stop the Claude usage probe (see below) |
+| `MODELOPIA_LAN` | off | Set to `on` (or start with `npm run start:lan`) to open the page from other devices on your network |
+| `MODELOPIA_CLAUDE_POLL` | off | Set to `on` to enable the Claude usage probe (see below) |
 | `AGY_BIN` | `agy` on the `PATH` | Path to the Antigravity CLI, used to read its quotas |
+
+### Watching from another device
+
+`npm run start:lan` makes the server listen on your network, so a phone or a TV on the same
+wifi can open the address it prints (also shown in the page's settings). Those devices only
+watch: events and usage are still accepted from this computer alone. There is no password, so
+anyone on that network can see your project names and agent activity: use it on trusted
+networks only. Windows asks once whether Node may accept connections on private networks.
 
 ### Where usage numbers come from
 
-- **Claude**: from the status line wrapper. When no terminal session has reported for five
-  minutes and a Modelopia page is open, the server sends a one-word prompt to Haiku with
+- **Claude**: from the status line wrapper, so only Claude Code terminal sessions update it; the
+  desktop app does not. With `MODELOPIA_CLAUDE_POLL=on`, when no terminal session has reported for
+  five minutes and a Modelopia page is open, the server sends a one-word prompt to Haiku with
   `claude -p` to read the limits returned with the reply. This uses a small amount of your plan.
 - **Codex**: from the newest session logs in `~/.codex/sessions`.
 - **Antigravity**: from `agy usage --json`.

@@ -30,8 +30,8 @@ function fakeUsage(now: number): UsageEntry[] {
       updatedAt: now,
     },
     {
-      id: 'antigravity',
-      label: 'Google AI Pro',
+      id: 'antigravity:gemini',
+      label: 'Antigravity',
       provider: 'antigravity',
       windows: [{ label: '5h', usedPercent: 12, resetsAt: now + 3.6 * HOUR }],
       updatedAt: now,

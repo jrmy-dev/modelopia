@@ -354,6 +354,15 @@
         padding: 3px 0;
         font-size: 12px;
       }
+      .network-links {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        font-variant-numeric: tabular-nums;
+      }
+      .network-links a {
+        color: inherit;
+      }
       .field select,
       .field input[type='number'] {
         width: 112px;
@@ -389,8 +398,7 @@
       body.compact #settings,
       body.compact #collapse,
       body.compact #settings-button,
-      body.compact #inspector,
-      body.compact .chip > .track {
+      body.compact #inspector {
         display: none;
       }
       /* No chime or notification from a page full of simulated agents. */
@@ -401,11 +409,16 @@
         bottom: 8px;
       }
       @media (max-width: 860px) {
+        /* Chips keep their full width and wrap onto a second row instead of overlapping. */
         .chip {
+          flex: none;
           min-width: 70px;
           padding: 4px 6px 5px;
         }
         #usage {
+          flex-wrap: wrap;
+          justify-content: center;
+          width: max-content;
           font-size: 11px;
           gap: 4px;
         }

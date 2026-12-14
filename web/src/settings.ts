@@ -102,3 +102,23 @@ export function createSettingsPanel(root: HTMLElement, settings: Settings, apply
     ),
   );
 }
+
+/** Adds, once known, where other devices on the network can open this page. */
+export function showNetworkAddresses(root: HTMLElement, urls: string[]): void {
+  root.querySelector('.network')?.remove();
+  const list = document.createElement('span');
+  list.className = 'network-links';
+  if (urls.length) {
+    for (const url of urls) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.textContent = url.replace('http://', '');
+      list.append(link);
+    }
+  } else {
+    list.textContent = 'This computer only (start with --lan to share)';
+  }
+  const row = field('On your network', list);
+  row.classList.add('network');
+  root.append(row);
+}
