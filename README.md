@@ -10,8 +10,8 @@ parachute in to lend a hand. A central islet shows how much of each subscription
 
 ![Five coding sessions, each on its own island, with the usage dock at the bottom](assets/brand/archipelago.jpg)
 
-Supported CLIs: **Claude Code**, **Codex CLI**, **Antigravity** and **GitHub Copilot** (the
-`copilot` CLI and VS Code agent mode).
+Supported CLIs: **Claude Code**, **Codex CLI**, **Antigravity**, **GitHub Copilot** (the
+`copilot` CLI and VS Code agent mode) and **OpenCode** (sessions and agents only, no usage gauge).
 
 ## How it works
 
@@ -81,6 +81,9 @@ It edits your user-level CLI configs, keeping a `.modelopia.bak` copy of each fi
 - `~/.copilot/hooks/modelopia.json` (or under `$COPILOT_HOME`): a file of its own for the Copilot
   CLI and VS Code agent mode, deleted on uninstall. Copilot has no hook for permission prompts, so
   its sessions never show the yellow `!`.
+- `~/.config/opencode/plugins/modelopia.js` (or under `$XDG_CONFIG_HOME`): a one-line plugin
+  that loads `hooks/opencode.js` from this repository, deleted on uninstall. OpenCode runs plugins
+  in its background service: if sessions do not show up, run `opencode service restart`.
 
 Preview with `npm run hooks install -- --dry-run`, check with `npm run hooks status`, and undo
 everything with `npm run hooks uninstall`.
@@ -112,6 +115,7 @@ networks only. Windows asks once whether Node may accept connections on private 
 - **Codex**: from the newest session logs in `~/.codex/sessions`.
 - **Antigravity**: from `agy usage --json`.
 - **GitHub Copilot**: from `gh api copilot_internal/user`, if the GitHub CLI is signed in.
+- **OpenCode**: none. It runs models from many providers, so there is no single plan to show.
 
 The last known numbers are kept in `~/.modelopia/usage.json`.
 

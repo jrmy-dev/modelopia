@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AgentState } from '../../shared/protocol.ts';
+import type { AgentState, ProviderId } from '../../shared/protocol.ts';
 import { disposeLabel, makeLabel } from './assets.ts';
 import type { Assets } from './assets.ts';
 import { PROVIDER_COLORS, lookKey, lookOf, shortModel } from './look.ts';
@@ -34,7 +34,11 @@ const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x1b2a1b, transparen
 
 export const FIRE = new THREE.Vector3(0, 0.3, 0);
 
-const COPILOT_BODY = { slate: '#5b4a8a', slate_dark: '#3b2f5c', mint_dark: '#8b6fd6' };
+// Copilot and OpenCode borrow the robot body in their own colours.
+const DYED_BODIES: Partial<Record<ProviderId, Record<string, string>>> = {
+  copilot: { slate: '#5b4a8a', slate_dark: '#3b2f5c', mint_dark: '#8b6fd6' },
+  opencode: { slate: '#3a3b41', slate_dark: '#1f2024', mint_dark: '#e4e6ea' },
+};
 const THOUGHT_STEPS = ['·', '· ·', '· · ·'];
 const THOUGHT_STEP_SECONDS = 0.45;
 let thoughtFrames: { map: THREE.Texture; aspect: number }[] | undefined;
@@ -409,9 +413,9 @@ export class Character {
     this.rig.clear();
     this.eyes = [];
 
-    const body = this.assets.clone(look.provider === 'copilot' ? 'body_codex' : `body_${look.provider}`);
-    // Copilot borrows the robot body in its own colours.
-    if (look.provider === 'copilot') dye(body, COPILOT_BODY, 'body_copilot');
+    const dyed = DYED_BODIES[look.provider];
+    const body = this.assets.clone(dyed ? 'body_codex' : `body_${look.provider}`);
+    if (dyed) dye(body, dyed, `body_${look.provider}`);
     const head = this.assets.clone(`head_${look.family}`);
     head.position.y = HEAD_Y;
     head.traverse((node) => {

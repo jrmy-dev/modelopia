@@ -4,8 +4,10 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const HOOK_SCRIPT = resolve(import.meta.dirname, '..', 'hooks', 'hook.mjs').replaceAll('\\', '/');
+const OPENCODE_PLUGIN = pathToFileURL(resolve(import.meta.dirname, '..', 'hooks', 'opencode.js')).href;
 const STATUSLINE_SCRIPT = resolve(import.meta.dirname, '..', 'hooks', 'statusline.mjs').replaceAll('\\', '/');
 const PREVIOUS_STATUSLINE = join(homedir(), '.modelopia', 'statusline-previous.json');
 const BACKUP_SUFFIX = '.modelopia.bak';
@@ -158,6 +160,13 @@ const TARGETS = [
       config.hooks = Object.fromEntries(COPILOT_EVENTS.map((event) => [event, [copilotHandler(event)]]));
     },
   },
+  {
+    name: 'OpenCode',
+    file: join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'opencode', 'plugins', 'modelopia.js'),
+    ownFile: true,
+    // OpenCode loads every script in this folder; this one only points at the plugin in the checkout.
+    script: `// Written by "npm run hooks install" in Modelopia; "npm run hooks uninstall" deletes it.\nexport { default } from ${JSON.stringify(OPENCODE_PLUGIN)};\n`,
+  },
 ];
 
 function run(action, dryRun) {
@@ -166,14 +175,15 @@ function run(action, dryRun) {
     const original = existed ? readFileSync(target.file, 'utf8') : '';
     let config;
     try {
-      config = original.trim() ? JSON.parse(original) : {};
+      config = target.script || !original.trim() ? {} : JSON.parse(original);
     } catch {
       console.log(`${target.name}: skipped, ${target.file} is not valid JSON`);
       continue;
     }
 
     if (action === 'status') {
-      console.log(`${target.name}: ${original.includes(HOOK_SCRIPT) ? 'installed' : 'not installed'}`);
+      const installed = original.includes(target.script ? OPENCODE_PLUGIN : HOOK_SCRIPT);
+      console.log(`${target.name}: ${installed ? 'installed' : 'not installed'}`);
       continue;
     }
 
@@ -183,10 +193,12 @@ function run(action, dryRun) {
       continue;
     }
 
-    target.strip(config);
-    if (action === 'install') target.add(config, dryRun);
-
-    const next = `${JSON.stringify(config, null, 2)}\n`;
+    let next = target.script;
+    if (!next) {
+      target.strip(config);
+      if (action === 'install') target.add(config, dryRun);
+      next = `${JSON.stringify(config, null, 2)}\n`;
+    }
     if (next === original || (!existed && action === 'uninstall')) {
       console.log(`${target.name}: nothing to change`);
       continue;

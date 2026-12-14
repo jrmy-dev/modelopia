@@ -61,6 +61,7 @@ const HELPER_TYPES: Partial<Record<ProviderId, readonly string[]>> = {
   claude: ['Explore', 'general-purpose', 'code-reviewer', 'test-runner'],
   codex: ['explorer', 'worker', 'reviewer'],
   copilot: ['explore', 'task', 'code-review'],
+  opencode: ['general', 'explore'],
 };
 
 class Stopped extends Error {}
@@ -124,7 +125,7 @@ async function hookStyle(post: Post, spec: SessionSpec, wait: Wait, take: Take):
   const base = { session_id: spec.id, project: spec.project, host_session: spec.host };
   const send = (event: string, extra: Record<string, unknown> = {}) =>
     post(provider, event, { ...base, hook_event_name: event, ...extra });
-  const askEvent = provider === 'codex' ? 'PermissionRequest' : 'Notification';
+  const askEvent = provider === 'codex' || provider === 'opencode' ? 'PermissionRequest' : 'Notification';
 
   await send('SessionStart', { model: spec.model });
   for (let turn = 0; ; turn++) {
@@ -147,9 +148,9 @@ async function hookStyle(post: Post, spec: SessionSpec, wait: Wait, take: Take):
         await wait(5000);
       }
       await wait(between(2200, 5000));
-      // Codex has no failure hook; Copilot reports one in its tool result, which the relay turns into a flag.
+      // Codex has no failure hook; Copilot and OpenCode report one in the tool result, which the relay turns into a flag.
       const failed = provider !== 'codex' && (forceFail || (tool === 'Bash' && Math.random() < 0.25));
-      if (provider === 'copilot') await send('PostToolUse', { ...call, failed });
+      if (provider === 'copilot' || provider === 'opencode') await send('PostToolUse', { ...call, failed });
       else await send(failed ? 'PostToolUseFailure' : 'PostToolUse', call);
     }
     if (!spec.host && spec.helpers && turn % 2 === 0) await helpers(send, provider, String(turn), wait);
@@ -166,7 +167,7 @@ async function helpers(
   turn: string,
   wait: Wait,
 ): Promise<void> {
-  const delegate = provider === 'codex' ? 'spawn_agent' : provider === 'copilot' ? 'task' : 'Agent';
+  const delegate = { codex: 'spawn_agent', copilot: 'task', opencode: 'subagent' }[provider as string] ?? 'Agent';
   await send('PreToolUse', { tool_name: delegate });
   const count = 2 + Math.floor(Math.random() * 2);
   await Promise.all(
@@ -263,6 +264,7 @@ export const DEFAULT_SESSIONS: readonly SessionSpec[] = [
   { provider: 'antigravity', id: 'sim-agy-1', project: 'game-jam', model: 'gemini-3.5-pro' },
   { provider: 'antigravity', id: 'sim-agy-2', project: 'docs', model: 'gemini-3.5-flash' },
   { provider: 'copilot', id: 'sim-copilot-1', project: 'design-system', model: 'gpt-5.4-mini', helpers: true },
+  { provider: 'opencode', id: 'sim-opencode-1', project: 'dotfiles', model: 'deepseek-v4.1', helpers: true },
 ];
 
 /** Every so often the first Claude session hands a task to Codex, which visits its island. */

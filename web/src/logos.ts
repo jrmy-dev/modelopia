@@ -1,14 +1,24 @@
 import antigravity from '@lobehub/icons-static-svg/icons/antigravity-color.svg';
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg';
 import claudeCode from '@lobehub/icons-static-svg/icons/claudecode-color.svg';
-// Codex is shown under its maker's mark, the one people recognise from ChatGPT.
-import codex from '@lobehub/icons-static-svg/icons/openai.svg';
-import copilot from '@lobehub/icons-static-svg/icons/githubcopilot.svg';
+import codexCli from '@lobehub/icons-static-svg/icons/codex-color.svg';
+import copilotMark from '@lobehub/icons-static-svg/icons/githubcopilot.svg?raw';
+import openaiMark from '@lobehub/icons-static-svg/icons/openai.svg?raw';
+import opencodeMark from '@lobehub/icons-static-svg/icons/opencode.svg?raw';
 import type { ProviderId, UsageProvider } from '../../shared/protocol.ts';
+import { PROVIDER_COLORS } from './look.ts';
+
+// These marks only come in black, which vanishes on the night sky: they wear their provider's colour.
+const tinted = (svg: string, color: string) =>
+  `data:image/svg+xml,${encodeURIComponent(svg.replace('fill="currentColor"', `fill="${color}"`))}`;
+// A ChatGPT plan is shown under OpenAI's mark, the one people recognise.
+const codex = tinted(openaiMark, PROVIDER_COLORS.codex);
+const copilot = tinted(copilotMark, PROVIDER_COLORS.copilot);
+const opencode = tinted(opencodeMark, PROVIDER_COLORS.opencode);
 
 // The providers' own marks, from the MIT-licensed lobe-icons set; they remain their owners' trademarks.
-const CLI_LOGOS: Record<ProviderId, string> = { claude: claudeCode, codex, antigravity, copilot };
-const PLAN_LOGOS: Record<UsageProvider, string> = { claude, codex, antigravity, copilot };
+const CLI_LOGOS: Record<ProviderId, string> = { claude: claudeCode, codex: codexCli, antigravity, copilot, opencode };
+const PLAN_LOGOS: Record<UsageProvider, string> = { claude, codex, antigravity, copilot, opencode };
 
 function logo(url: string, name: string): HTMLImageElement {
   const image = document.createElement('img');

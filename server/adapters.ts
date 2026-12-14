@@ -22,7 +22,7 @@ function modelName(value: unknown): string | undefined {
 
 export function categorize(tool: string | undefined): Activity {
   if (!tool) return 'tool';
-  if (/^(task|agent)$|spawn/i.test(tool)) return 'delegate';
+  if (/^(task|agent|subagent)$|spawn/i.test(tool)) return 'delegate';
   if (/web|fetch|browser|url|http/i.test(tool)) return 'web';
   if (/bash|shell|command|exec|terminal|powershell/i.test(tool)) return 'shell';
   if (/edit|write|patch|replace|create|notebook/i.test(tool)) return 'edit';
