@@ -1,6 +1,7 @@
 # Contributing to Modelopia
 
-Thanks for your interest. Bug reports, ideas and pull requests are all welcome.
+Thanks for your interest. Bug reports, ideas and pull requests are all welcome. Please follow the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Before you start
 
@@ -51,6 +52,7 @@ Commit the script and the rebuilt `models.glb` together.
 - Keep one logical change per commit, and one topic per pull request.
 - Code, comments and messages are in English.
 - Describe what changed and why in the pull request, and add a screenshot for visual changes.
+- Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
 
 ## Privacy
 
