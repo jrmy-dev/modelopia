@@ -11,7 +11,7 @@ import { Inspector } from './inspector.ts';
 import { Island, islandHome, setFireGlow } from './island.ts';
 import { cliLogo } from './logos.ts';
 import { PROVIDER_COLORS, PROVIDER_NAMES, shortModel } from './look.ts';
-import { createSettingsPanel, loadSettings, type Settings } from './settings.ts';
+import { createSettingsPanel, loadSettings, showNetworkAddresses, type Settings } from './settings.ts';
 import { Sky } from './sky.ts';
 import { createUsageDock } from './usage.ts';
 
@@ -179,6 +179,8 @@ function handle(message: ServerMessage): void {
     // Main agents first so helpers find their session's model.
     for (const agent of [...message.agents].sort((a, b) => Number(!!a.parentId) - Number(!!b.parentId))) upsert(agent);
     showUsage(message.usage);
+    // The demo has no server, so nothing to share.
+    if (message.lan) showNetworkAddresses(settingsEl, message.lan);
   } else if (message.type === 'agent') {
     upsert(message.agent);
   } else if (message.type === 'usage') {

@@ -88,7 +88,7 @@ export interface UsageEntry {
 }
 
 export type ServerMessage =
-  | { type: 'snapshot'; agents: AgentState[]; usage: UsageEntry[] }
+  | { type: 'snapshot'; agents: AgentState[]; usage: UsageEntry[]; /** Network addresses, when the server shares itself there. */ lan?: string[] }
   | { type: 'agent'; agent: AgentState }
   | { type: 'remove'; id: string }
   | { type: 'usage'; usage: UsageEntry[] };

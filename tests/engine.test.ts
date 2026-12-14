@@ -135,6 +135,7 @@ test('usage parsers read each CLI format', async () => {
 
   const paid = JSON.stringify({ payload: { rate_limits: { primary: { used_percent: 40, window_minutes: 300, resets_at: now / 1000 + 60 }, secondary: { used_percent: 5, window_minutes: 10080 }, plan_type: 'plus' } } });
   assert.deepEqual(parseCodexRollout(`garbage\n${paid}\n`, now)?.windows.map((w) => w.usedPercent), [40, 5]);
+  assert.equal(parseCodexRollout(paid, now)?.label, 'ChatGPT Plus');
 
   const empty = JSON.stringify({ payload: { rate_limits: { primary: null, secondary: null, plan_type: null } } });
   assert.equal(parseCodexRollout(empty, now)?.note, 'no limits reported');

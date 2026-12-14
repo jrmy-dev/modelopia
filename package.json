@@ -13,6 +13,7 @@
     "build": "vite build web --outDir ../dist --emptyOutDir",
     "build:site": "vite build site --emptyOutDir && vite build web --mode demo --base /demo/ --outDir ../site/dist/demo --emptyOutDir",
     "start": "node server/index.ts",
+    "start:lan": "node server/index.ts --lan",
     "simulate": "node scripts/simulate.mjs",
     "hooks": "node scripts/hooks.mjs",
     "typecheck": "tsc --noEmit",

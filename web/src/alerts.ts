@@ -47,7 +47,8 @@ export class Alerts {
     localStorage.setItem(STORAGE_KEY, this.enabled ? 'on' : 'off');
     if (this.enabled) {
       this.unlockAudio();
-      if (Notification.permission === 'default') void Notification.requestPermission();
+      // Phones reaching the server over plain http on the network have no notifications at all.
+      if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission();
       this.chime([660, 880]);
     }
     this.render();
@@ -94,7 +95,7 @@ export class Alerts {
     this.chime(notes);
     // No point interrupting someone who is already looking at the page.
     if (document.visibilityState === 'visible' && document.hasFocus()) return;
-    if (Notification.permission !== 'granted') return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const notification = new Notification('Modelopia', { body: message, icon: this.icons.alert, tag: sessionKey });
     notification.onclick = () => {
       window.focus();

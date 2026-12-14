@@ -138,7 +138,7 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
     // The number only takes a colour once the level deserves attention.
     if (left.length && left[0]! <= 50) percent.style.color = levelColor(left[0]!);
     head.append(planLogo(entry.provider, entry.label), element('span', 'chip-name', SHORT_NAMES[entry.id] ?? entry.label), percent);
-    node.append(head, ...left.slice(0, 2).map(track));
+    node.append(head);
 
     const details = element('div', 'popover');
     details.append(element('b', 'popover-title', entry.label));
