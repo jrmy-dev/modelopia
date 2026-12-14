@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { AgentState } from '../../shared/protocol.ts';
 import { disposeLabel, makeLabel } from './assets.ts';
 import type { Assets } from './assets.ts';
-import { lookKey, lookOf, shortModel } from './look.ts';
+import { PROVIDER_COLORS, lookKey, lookOf, shortModel } from './look.ts';
 import type { Look } from './look.ts';
 import { dye } from './scenery.ts';
 
@@ -22,6 +22,8 @@ const LABEL_Y = 1.85;
 const LABEL_CLEARANCE = 0.36;
 const HOVER_HEIGHT = 0.16;
 const STARTLE_SECONDS = 0.7;
+const LAND_SECONDS = 0.35;
+const IDLE_BEAT_SECONDS = 6;
 const DROP_HEIGHT = 9;
 const DROP_SPEED = 4.5;
 const JOY_HOP_SECONDS = 0.4;
@@ -87,6 +89,10 @@ export class Character {
   private fliesToFire = false;
   private leaveFrom = new THREE.Vector3();
   private nextBlink = 1 + Math.random() * 3;
+  /** Height of the eyes: wide when surprised, squinting when content. */
+  private eyeOpen = 1;
+  private wasDropping = false;
+  private landTime = 0;
   private phase = Math.random() * 10;
 
   constructor(assets: Assets, state: AgentState, sessionModel: string | undefined) {
@@ -118,7 +124,7 @@ export class Character {
     const text = this.isHelper ? (state.agentType ?? shortModel(state.model) ?? 'helper') : (shortModel(state.model) ?? '');
     if (text !== this.labelText) {
       if (this.label) disposeLabel(this.label);
-      this.label = text ? makeLabel(text, 'rgba(255,255,255,0.85)') : undefined;
+      this.label = text ? makeLabel(text, 'rgba(22,28,44,0.72)', '#ffffff', PROVIDER_COLORS[state.provider]) : undefined;
       if (this.label) {
         this.label.position.y = (LABEL_Y + this.headroom) * this.baseScale;
         this.label.visible = this.labelVisible;
@@ -204,11 +210,16 @@ export class Character {
     const turn = Math.atan2(Math.sin(yaw - this.root.rotation.y), Math.cos(yaw - this.root.rotation.y));
     this.root.rotation.y += turn * Math.min(1, dt * 9);
 
+    if (this.wasDropping && !dropping) this.landTime = LAND_SECONDS;
+    this.wasDropping = dropping;
+    this.landTime = Math.max(0, this.landTime - dt);
+
     this.phase += dt;
-    this.animate(walking, t + this.phase);
+    this.animate(walking, dropping, t + this.phase);
     this.rig.position.y += this.dropHeight;
-    this.rig.rotation.z = dropping ? Math.sin((t + this.phase) * 3) * 0.16 : 0;
-    this.shadow.visible = position.y < 0.1;
+    // On the ground the sun casts the real shadow; the blob only marks the landing spot, closing in as the parachute comes down.
+    this.shadow.visible = dropping;
+    if (dropping) this.shadow.scale.setScalar(1.1 - 0.7 * Math.min(1, this.dropHeight / DROP_HEIGHT));
     this.updateParachute(dt, dropping);
     this.blink(dt);
     this.updateBubble(t);
@@ -290,7 +301,7 @@ export class Character {
     this.gone = k === 1;
   }
 
-  private animate(walking: boolean, t: number): void {
+  private animate(walking: boolean, dropping: boolean, t: number): void {
     const rig = this.rig;
     const head = this.head;
     let lift = 0;
@@ -298,18 +309,34 @@ export class Character {
     let headYaw = 0;
     let headRoll = 0;
     let squash = 1;
+    let lean = 0;
+    let roll = 0;
+    this.eyeOpen = 1;
 
-    if (this.startleTime > 0) {
+    if (this.landTime > 0) {
+      // Touchdown: the legs give a little, then spring back.
+      const k = this.landTime / LAND_SECONDS;
+      squash = 1 - 0.28 * Math.sin(Math.PI * k);
+    } else if (this.startleTime > 0) {
       // A jump back and a shake of the head: something just went wrong.
       const k = this.startleTime / STARTLE_SECONDS;
       lift = Math.sin(Math.PI * (1 - k)) * 0.4;
       headYaw = Math.sin(t * 38) * 0.3 * k;
       squash = 1 + 0.12 * k;
+      this.eyeOpen = 1.4;
     } else if (this.state.needsUser) {
       lift = Math.abs(Math.sin(t * 5)) * 0.22;
+      this.eyeOpen = 1.25;
+    } else if (dropping) {
+      roll = Math.sin(t * 3) * 0.16;
     } else if (walking) {
-      lift = Math.abs(Math.sin(t * 9)) * 0.11;
-      headRoll = Math.sin(t * 9) * 0.05;
+      const stride = Math.sin(t * 9);
+      lift = Math.abs(stride) * 0.11;
+      // Each footfall squashes a little, the body leans into the walk and waddles from foot to foot.
+      squash = 1 - 0.07 * (1 - Math.abs(stride));
+      lean = 0.13;
+      roll = stride * 0.07;
+      headRoll = -stride * 0.04;
     } else {
       switch (this.state.activity) {
         case 'read':
@@ -338,15 +365,33 @@ export class Character {
           // Keeping an eye on the team.
           headYaw = Math.sin(t * 0.6) * 0.5;
           break;
-        case 'idle':
+        case 'idle': {
           squash = 1 + Math.sin(t * 2) * 0.025;
           headPitch = 0.06;
+          // Every few seconds an idle agent does something else: looks round at its neighbours,
+          // or stretches with a contented squint.
+          const beat = (t % IDLE_BEAT_SECONDS) / IDLE_BEAT_SECONDS;
+          const pose = Math.floor(t / IDLE_BEAT_SECONDS) % 3;
+          const swell = Math.sin(Math.PI * beat);
+          if (pose === 1) {
+            headYaw = Math.sin(beat * Math.PI * 2) * 0.7 * swell;
+          } else if (pose === 2) {
+            const stretch = swell ** 3;
+            squash += 0.1 * stretch;
+            headPitch = -0.3 * stretch;
+            this.eyeOpen = 1 - 0.65 * stretch;
+          }
           break;
+        }
       }
     }
 
     rig.position.y = lift + (this.hover ? this.hover + Math.sin(t * 2.2) * 0.05 : 0);
-    rig.scale.set(this.baseScale, this.baseScale * squash, this.baseScale);
+    // Squash keeps the volume: taller means thinner.
+    const girth = this.baseScale / Math.sqrt(squash);
+    rig.scale.set(girth, this.baseScale * squash, girth);
+    rig.rotation.x = THREE.MathUtils.lerp(rig.rotation.x, lean, 0.2);
+    rig.rotation.z = roll;
     if (head) head.rotation.set(headPitch, headYaw, headRoll);
     // The beanie's propeller spins faster on the move.
     if (this.spinner) this.spinner.rotation.y = t * (walking ? 22 : 9);
@@ -355,7 +400,7 @@ export class Character {
   private blink(dt: number): void {
     this.nextBlink -= dt;
     const closed = this.nextBlink < 0.12;
-    for (const eye of this.eyes) eye.scale.y = closed ? 0.12 : 1;
+    for (const eye of this.eyes) eye.scale.y = closed ? 0.12 : this.eyeOpen;
     if (this.nextBlink < 0) this.nextBlink = 2 + Math.random() * 3.5;
   }
 

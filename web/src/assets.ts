@@ -3,6 +3,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // Sky bodies and clouds float far from the islands, and the fire makes its own light.
 const UNSHADOWED = new Set(['cloud', 'sun', 'moon', 'flame']);
+// Ground scatter is too low for its shadow to show, and an island base has nothing below to darken:
+// they still receive shadows, but skipping them roughly halves the shadow pass.
+const NO_CAST = new Set(['flowers', 'rock', 'bush', 'stump', 'sprout', 'pumpkin', 'cairn', 'crystal', 'pond']);
 
 /** The Blender-built model library; every asset is cloned by name. */
 export class Assets {
@@ -23,9 +26,10 @@ export class Assets {
     const copy = source.clone(true);
     copy.position.set(0, 0, 0);
     if (!UNSHADOWED.has(name)) {
+      const casts = !NO_CAST.has(name) && !name.startsWith('island_');
       copy.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
-        node.castShadow = !(node.material as THREE.Material).transparent;
+        node.castShadow = casts && !(node.material as THREE.Material).transparent;
         node.receiveShadow = true;
       });
     }
@@ -33,14 +37,18 @@ export class Assets {
   }
 }
 
-export function makeLabel(text: string, background: string, color = '#2b3440'): THREE.Sprite {
+/** A pill of text that always faces the camera; `dot` adds a coloured mark before the text. */
+export function makeLabel(text: string, background: string, color = '#2b3440', dot?: string): THREE.Sprite {
   const fontSize = 44;
   const padding = 22;
+  const dotSize = dot ? 22 : 0;
+  const dotGap = dot ? 14 : 0;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
   const font = `600 ${fontSize}px system-ui, "Segoe UI", sans-serif`;
   ctx.font = font;
-  canvas.width = Math.ceil(ctx.measureText(text).width) + padding * 2;
+  const textWidth = Math.ceil(ctx.measureText(text).width);
+  canvas.width = textWidth + dotSize + dotGap + padding * 2;
   canvas.height = fontSize + padding * 1.4;
 
   ctx.font = font;
@@ -48,10 +56,16 @@ export function makeLabel(text: string, background: string, color = '#2b3440'): 
   ctx.beginPath();
   ctx.roundRect(0, 0, canvas.width, canvas.height, canvas.height / 2);
   ctx.fill();
+  if (dot) {
+    ctx.fillStyle = dot;
+    ctx.beginPath();
+    ctx.arc(padding + dotSize / 2, canvas.height / 2, dotSize / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = color;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+  ctx.fillText(text, padding + dotSize + dotGap + textWidth / 2, canvas.height / 2 + 2);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

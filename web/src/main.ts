@@ -18,6 +18,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// The tab stays open all day: shadows are redrawn every other frame, which the slow bob of the islands hides.
+renderer.shadowMap.autoUpdate = false;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -274,11 +276,14 @@ function fitShadow(dt: number): void {
 }
 
 const clock = new THREE.Clock();
+let frame = 0;
 renderer.setAnimationLoop(() => {
+  renderer.shadowMap.needsUpdate = frame++ % 2 === 0;
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
 
   for (const [key, island] of islands) {
+    island.labelsWanted = focusedSession ? key === focusedSession : islands.size === 1;
     island.update(dt, t);
     if (island.gone) {
       island.dispose();
@@ -288,6 +293,10 @@ renderer.setAnimationLoop(() => {
   hub.update(dt, t);
   sky.update(dt);
   setFireGlow(sky.night);
+  // Two thresholds, so dusk does not flicker the panels between their day and night looks.
+  if (sky.night > 0.6 !== document.body.classList.contains('night') && (sky.night > 0.6 || sky.night < 0.4)) {
+    document.body.classList.toggle('night', sky.night > 0.6);
+  }
   for (const cloud of clouds) {
     cloud.position.x += dt * 0.6;
     if (cloud.position.x > 80) cloud.position.x = -80;
