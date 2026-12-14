@@ -14,7 +14,7 @@
         height: 100%;
         overflow: hidden;
         background: linear-gradient(#8ecbff 0%, #cfeaff 55%, #fff3dc 100%);
-        font-family: system-ui, 'Segoe UI', sans-serif;
+        font-family: 'Nunito Variable', system-ui, sans-serif;
         color: #2b3440;
       }
       canvas {
@@ -53,8 +53,12 @@
       }
       #sessions {
         list-style: none;
-        margin: 8px 0 0;
-        padding: 0;
+        margin: 8px -4px 0;
+        padding: 0 4px;
+        /* A big swarm scrolls inside the panel instead of running under the usage dock. */
+        max-height: calc(100vh - 150px);
+        overflow-y: auto;
+        scrollbar-width: thin;
       }
       #sessions li {
         display: flex;
@@ -62,6 +66,16 @@
         gap: 8px;
         padding: 5px 0;
         border-top: 1px solid rgb(0 0 0 / 0.07);
+        cursor: pointer;
+      }
+      #hud.collapsed #sessions,
+      #hud.collapsed #empty {
+        display: none;
+      }
+      :focus-visible {
+        outline: 2px solid #4f8cff;
+        outline-offset: 2px;
+        border-radius: 6px;
       }
       .logo {
         flex: none;
@@ -82,6 +96,10 @@
       .meta span {
         font-size: 11px;
         opacity: 0.7;
+      }
+      .meta span,
+      #usage {
+        font-variant-numeric: tabular-nums;
       }
       .alert {
         flex: none;
@@ -219,8 +237,72 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      #inspector {
+        position: fixed;
+        top: 14px;
+        right: 14px;
+        width: 240px;
+        max-height: calc(100vh - 110px);
+        overflow-y: auto;
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: rgb(255 255 255 / 0.78);
+        backdrop-filter: blur(8px);
+        box-shadow: 0 6px 20px rgb(40 70 110 / 0.15);
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        scrollbar-width: thin;
+      }
+      #inspector[hidden] {
+        display: none;
+      }
+      #inspector header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      #inspector header b {
+        flex: 1;
+        font-size: 15px;
+      }
+      #inspector p {
+        margin: 4px 0 0;
+      }
+      #inspector .about {
+        font-size: 11px;
+        opacity: 0.7;
+      }
+      #inspector .now {
+        margin-top: 8px;
+        font-weight: 700;
+      }
+      #inspector .now.waiting {
+        color: #e0742c;
+      }
+      #inspector .steps {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
+      #inspector .steps li {
+        display: flex;
+        gap: 8px;
+        padding: 3px 0;
+        border-top: 1px solid rgb(0 0 0 / 0.07);
+        font-size: 12px;
+      }
+      #inspector .steps time {
+        flex: none;
+        opacity: 0.6;
+      }
+      #inspector .steps span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       /* After dusk the panels turn to dark glass, so they do not glare against the night sky. */
       #hud,
+      #inspector,
       #usage,
       .chip,
       .popover,
@@ -236,6 +318,7 @@
         color: #e8edf5;
       }
       body.night #hud,
+      body.night #inspector,
       body.night #usage {
         background: rgb(22 28 44 / 0.72);
         box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
@@ -251,8 +334,54 @@
       body.night .track {
         background: rgb(255 255 255 / 0.12);
       }
-      body.night #sessions li {
+      body.night #sessions li,
+      body.night #inspector .steps li {
         border-top-color: rgb(255 255 255 / 0.08);
+      }
+      #settings {
+        margin-top: 8px;
+        padding-top: 6px;
+        border-top: 1px solid rgb(0 0 0 / 0.07);
+      }
+      #settings[hidden] {
+        display: none;
+      }
+      .field {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 3px 0;
+        font-size: 12px;
+      }
+      .field select,
+      .field input[type='number'] {
+        width: 112px;
+        font: inherit;
+        color: inherit;
+        background: rgb(255 255 255 / 0.6);
+        border: 1px solid rgb(0 0 0 / 0.12);
+        border-radius: 6px;
+        padding: 2px 4px;
+      }
+      .field input[type='range'] {
+        width: 112px;
+      }
+      body.night .field select,
+      body.night .field input[type='number'] {
+        background: rgb(255 255 255 / 0.08);
+        border-color: rgb(255 255 255 / 0.15);
+      }
+      body.night .field option {
+        background: #1a2032;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+      body.calm * {
+        transition: none !important;
       }
       @media (max-width: 860px) {
         .chip {
@@ -270,14 +399,18 @@
     <div id="hud">
       <header>
         <h1>Modelopia</h1>
-        <span id="status" title="Connecting…"></span>
+        <span id="status" role="status" title="Connecting…" aria-label="Connecting…"></span>
         <button id="alerts" class="icon" type="button"></button>
-        <button id="recenter" class="icon" type="button" title="Recenter the view"></button>
+        <button id="recenter" class="icon" type="button" title="Recenter the view (R)" aria-label="Recenter the view"></button>
+        <button id="settings-button" class="icon" type="button" title="Settings" aria-label="Settings" aria-controls="settings" aria-expanded="false"></button>
+        <button id="collapse" class="icon" type="button" aria-controls="sessions"></button>
       </header>
-      <ul id="sessions"></ul>
+      <div id="settings" hidden></div>
+      <ul id="sessions" aria-label="Sessions"></ul>
       <p id="empty">No agents yet. Start a session, or run <code>npm run simulate</code>.</p>
     </div>
     <div id="usage" hidden></div>
+    <aside id="inspector" hidden aria-live="polite"></aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

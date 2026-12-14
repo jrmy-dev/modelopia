@@ -18,6 +18,7 @@
     "test": "node --test \"tests/*.test.ts\""
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
     "@lobehub/icons-static-svg": "^1.107.0",
     "three": "^0.180.0",
     "ws": "^8.18.0"

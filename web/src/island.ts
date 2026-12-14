@@ -82,6 +82,10 @@ const MINI_WING_START = 1.3;
 const MINI_SPACING = 0.42;
 const MINI_STACK_HEIGHT = 0.4;
 const RIM_RADIUS = 4.55;
+const PICK_RADIUS = 5.5;
+const pickSphere = new THREE.Sphere();
+const pickPoint = new THREE.Vector3();
+const pickScale = new THREE.Vector3();
 const RIM_STEP = 0.16;
 const RIM_SEATS = Math.floor((Math.PI * 2) / RIM_STEP);
 
@@ -265,6 +269,27 @@ export class Island {
 
     this.group.position.copy(home);
     this.group.scale.setScalar(0.001);
+  }
+
+  /**
+   * What a click along the ray lands on: one of the full-size characters, else the island itself.
+   * Spheres rather than meshes, so a stray label, glow or star never steals the click.
+   */
+  pick(ray: THREE.Ray): { distance: number; agentId?: string } | undefined {
+    let best: { distance: number; agentId?: string } | undefined;
+    for (const [id, character] of this.characters) {
+      const size = character.root.getWorldScale(pickScale).y;
+      character.root.getWorldPosition(pickSphere.center);
+      pickSphere.center.y += 0.8 * size;
+      pickSphere.radius = 0.9 * size;
+      if (!ray.intersectSphere(pickSphere, pickPoint)) continue;
+      const distance = pickPoint.distanceTo(ray.origin);
+      if (!best || distance < best.distance) best = { distance, agentId: id };
+    }
+    if (best || this.sinking) return best;
+    pickSphere.center.copy(this.group.position);
+    pickSphere.radius = PICK_RADIUS * this.group.scale.x;
+    return ray.intersectSphere(pickSphere, pickPoint) ? { distance: pickPoint.distanceTo(ray.origin) } : undefined;
   }
 
   get empty(): boolean {

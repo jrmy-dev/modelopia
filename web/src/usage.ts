@@ -189,6 +189,11 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
     render();
   });
 
+  // Reset countdowns and "updated … ago" notes keep moving between two server pushes.
+  setInterval(() => {
+    if (entries.length > 0) render();
+  }, 30_000);
+
   return (next) => {
     entries = next;
     render();
