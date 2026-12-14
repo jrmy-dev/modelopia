@@ -27,18 +27,32 @@ export class Alerts {
     this.icon.href = this.icons.calm;
     document.head.append(this.icon);
 
-    button.addEventListener('click', () => {
-      this.enabled = !this.enabled;
-      localStorage.setItem(STORAGE_KEY, this.enabled ? 'on' : 'off');
-      if (this.enabled) {
-        // Browsers only allow sound and notification requests from a click like this one.
-        this.audio ??= new AudioContext();
-        if (Notification.permission === 'default') void Notification.requestPermission();
-        this.chime([660, 880]);
-      }
-      this.render();
-    });
+    button.addEventListener('click', () => this.toggle());
+    // After a reload the bell is still on but the browser keeps sound locked until the page gets a
+    // gesture: the first click or key press anywhere unlocks it.
+    const unlock = () => {
+      if (this.enabled) this.unlockAudio();
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
     this.render();
+  }
+
+  /** Must run from a click or key press: browsers only allow sound and notification requests then. */
+  toggle(): void {
+    this.enabled = !this.enabled;
+    localStorage.setItem(STORAGE_KEY, this.enabled ? 'on' : 'off');
+    if (this.enabled) {
+      this.unlockAudio();
+      if (Notification.permission === 'default') void Notification.requestPermission();
+      this.chime([660, 880]);
+    }
+    this.render();
+  }
+
+  private unlockAudio(): void {
+    this.audio ??= new AudioContext();
+    if (this.audio.state === 'suspended') void this.audio.resume();
   }
 
   /** Looks at the current agents and reacts to what changed since the last call. */
@@ -87,7 +101,11 @@ export class Alerts {
   }
 
   /** A soft run of bell-like notes. */
+  /** Chime loudness from the settings, 0 to 1. */
+  volume = 1;
+
   private chime(notes: number[]): void {
+    if (this.volume <= 0) return;
     const audio = this.audio;
     if (!audio) return;
     notes.forEach((frequency, i) => {
@@ -97,7 +115,7 @@ export class Alerts {
       oscillator.type = 'sine';
       oscillator.frequency.value = frequency;
       gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(0.12, start + 0.02);
+      gain.gain.linearRampToValueAtTime(0.12 * this.volume, start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.5);
       oscillator.connect(gain).connect(audio.destination);
       oscillator.start(start);
@@ -107,6 +125,8 @@ export class Alerts {
 
   private render(): void {
     this.button.innerHTML = this.enabled ? ICONS.bell : ICONS.bellOff;
-    this.button.title = this.enabled ? 'Alerts on: chime and notification when an agent needs you or finishes' : 'Alerts muted';
+    this.button.title = this.enabled ? 'Alerts on: chime and notification when an agent needs you or finishes (M)' : 'Alerts muted (M)';
+    this.button.setAttribute('aria-label', 'Alerts');
+    this.button.setAttribute('aria-pressed', String(this.enabled));
   }
 }

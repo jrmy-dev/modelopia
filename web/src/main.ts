@@ -1,3 +1,4 @@
+import '@fontsource-variable/nunito';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -6,14 +7,15 @@ import { Alerts } from './alerts.ts';
 import { Assets } from './assets.ts';
 import { UsageHub } from './hub.ts';
 import { ICONS } from './icons.ts';
+import { Inspector } from './inspector.ts';
 import { Island, islandHome, setFireGlow } from './island.ts';
 import { cliLogo } from './logos.ts';
 import { PROVIDER_COLORS, PROVIDER_NAMES, shortModel } from './look.ts';
+import { createSettingsPanel, loadSettings, type Settings } from './settings.ts';
 import { Sky } from './sky.ts';
 import { createUsageDock } from './usage.ts';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 // Neutral rather than AgX: it keeps the CLI colours of flags and bodies recognisable.
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true;
@@ -44,15 +46,51 @@ controls.maxPolarAngle = 1.45;
 controls.minDistance = 6;
 controls.maxDistance = 120;
 
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const settings = loadSettings();
+const calm = () => settings.calm || reducedMotion.matches;
+/** Frame-rate cap while agents work; 0 leaves it to the screen. */
+let maxFps = 0;
+
+// An idle archipelago does not need 60 frames a second: past a few seconds without an agent at
+// work, a server message or a hand on the view, it drops to a slow frame rate.
+const IDLE_FPS = 20;
+const WAKE_MS = 8000;
+let lastWake = performance.now();
+let anyoneWorking = false;
+const wake = () => (lastWake = performance.now());
+for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown']) window.addEventListener(type, wake, { passive: true });
+
 let autoFrame = true;
 /** Session whose island the camera follows; undefined frames the whole archipelago. */
 let focusedSession: string | undefined;
 controls.addEventListener('start', () => (autoFrame = false));
-document.getElementById('recenter')!.innerHTML = ICONS.recenter;
-document.getElementById('recenter')!.addEventListener('click', () => {
+controls.addEventListener('change', wake);
+
+function recenter(): void {
   focusedSession = undefined;
   autoFrame = true;
+  wake();
+}
+document.getElementById('recenter')!.innerHTML = ICONS.recenter;
+document.getElementById('recenter')!.addEventListener('click', recenter);
+
+const hudEl = document.getElementById('hud')!;
+const collapseEl = document.getElementById('collapse')!;
+function renderCollapse(): void {
+  const collapsed = hudEl.classList.contains('collapsed');
+  collapseEl.innerHTML = collapsed ? ICONS.down : ICONS.up;
+  collapseEl.title = collapsed ? 'Show the sessions' : 'Hide the sessions';
+  collapseEl.setAttribute('aria-label', collapseEl.title);
+  collapseEl.setAttribute('aria-expanded', String(!collapsed));
+}
+collapseEl.addEventListener('click', () => {
+  hudEl.classList.toggle('collapsed');
+  localStorage.setItem('modelopia.hud', hudEl.classList.contains('collapsed') ? 'collapsed' : 'open');
+  renderCollapse();
 });
+hudEl.classList.toggle('collapsed', localStorage.getItem('modelopia.hud') === 'collapsed');
+renderCollapse();
 
 function resize(): void {
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -62,7 +100,8 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
-const assets = await Assets.load('/models.glb');
+// Labels are drawn into canvases once: the font has to be there before the first one.
+const [assets] = await Promise.all([Assets.load('/models.glb'), document.fonts.load('700 44px "Nunito Variable"')]);
 
 const clouds: THREE.Object3D[] = [];
 for (let i = 0; i < 9; i++) {
@@ -90,8 +129,11 @@ function freeSlot(): number {
   return slot;
 }
 
+const inspector = new Inspector(document.getElementById('inspector')!);
+
 function upsert(agent: AgentState): void {
   agents.set(agent.id, agent);
+  inspector.record(agent);
 
   let island = islands.get(agent.sessionKey);
   if (!island) {
@@ -116,6 +158,7 @@ function remove(id: string): void {
   const agent = agents.get(id);
   if (!agent) return;
   agents.delete(id);
+  inspector.forget(id);
   islands.get(agent.sessionKey)?.remove(id);
 }
 
@@ -133,6 +176,7 @@ function handle(message: ServerMessage): void {
   } else {
     remove(message.id);
   }
+  wake();
   renderHud();
 }
 
@@ -145,6 +189,7 @@ const emptyEl = document.getElementById('empty')!;
 function focusSession(sessionKey: string): void {
   focusedSession = sessionKey;
   autoFrame = true;
+  wake();
 }
 
 const sessionName = (main: AgentState) => main.project ?? PROVIDER_NAMES[main.provider];
@@ -152,15 +197,25 @@ const alerts = new Alerts(document.getElementById('alerts')!, focusSession);
 
 function renderHud(): void {
   alerts.update(agents.values(), sessionName);
+  anyoneWorking = [...agents.values()].some((a) => a.activity !== 'idle');
   const mains = [...agents.values()].filter((a) => !a.parentId);
   emptyEl.hidden = mains.length > 0;
+  // Rows are rebuilt on every message: keep the keyboard focus on the same session's row.
+  const focusedRow = (document.activeElement as HTMLElement | null)?.dataset.session;
   sessionsEl.replaceChildren(
-    ...mains.map((main) => {
+    ...mains.map((main, index) => {
       const team = [...agents.values()].filter((a) => a.sessionKey === main.sessionKey);
       const li = document.createElement('li');
-      li.style.cursor = 'pointer';
-      li.title = 'Look at this island';
+      li.dataset.session = main.sessionKey;
+      li.tabIndex = 0;
+      li.setAttribute('role', 'button');
+      li.title = index < 9 ? `Look at this island (${index + 1})` : 'Look at this island';
       li.addEventListener('click', () => focusSession(main.sessionKey));
+      li.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        focusSession(main.sessionKey);
+      });
       const dot = cliLogo(main.provider, PROVIDER_NAMES[main.provider]);
 
       const meta = document.createElement('div');
@@ -191,13 +246,87 @@ function renderHud(): void {
       return li;
     }),
   );
+  if (focusedRow) [...sessionsEl.querySelectorAll<HTMLElement>('li')].find((row) => row.dataset.session === focusedRow)?.focus();
 }
+
+window.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+  const key = event.key.toLowerCase();
+  if (key === 'escape' && inspector.open) inspector.close();
+  else if (key === 'r' || key === 'escape') recenter();
+  else if (key === 'm') alerts.toggle();
+  else if (/^[1-9]$/.test(key)) {
+    const row = sessionsEl.children[Number(key) - 1] as HTMLElement | undefined;
+    if (row?.dataset.session) focusSession(row.dataset.session);
+  }
+});
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+
+function pick(event: PointerEvent | MouseEvent): { sessionKey: string; agentId?: string } | undefined {
+  pointer.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  let best: { sessionKey: string; agentId?: string; distance: number } | undefined;
+  for (const [sessionKey, island] of islands) {
+    const hit = island.pick(raycaster.ray);
+    // A character always wins over the island under it, however near the island's rim is.
+    if (hit && (!best || (!!hit.agentId === !!best.agentId ? hit.distance < best.distance : !!hit.agentId))) best = { sessionKey, ...hit };
+  }
+  return best;
+}
+
+// A click is a press that did not drag the view around.
+let pressedAt: { x: number; y: number } | undefined;
+renderer.domElement.addEventListener('pointerdown', (event) => (pressedAt = { x: event.clientX, y: event.clientY }));
+renderer.domElement.addEventListener('pointerup', (event) => {
+  const moved = pressedAt ? Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) : Infinity;
+  pressedAt = undefined;
+  if (moved > 5 || event.button !== 0) return;
+  const hit = pick(event);
+  if (!hit) return;
+  focusSession(hit.sessionKey);
+  if (hit.agentId) inspector.show(hit.agentId);
+});
+renderer.domElement.addEventListener('dblclick', (event) => {
+  if (!pick(event)) recenter();
+});
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (event.buttons !== 0) return;
+  renderer.domElement.style.cursor = pick(event) ? 'pointer' : '';
+});
+
+function applySettings(next: Settings): void {
+  sky.hourOverride = next.theme === 'day' ? 13 : next.theme === 'night' ? 23 : undefined;
+  sky.latitude = next.latitude;
+  sky.refresh();
+  alerts.volume = next.volume;
+  // castShadow rather than shadowMap.enabled: switching the latter would recompile every material.
+  sun.castShadow = next.quality !== 'low';
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, next.quality === 'high' ? 2 : next.quality === 'balanced' ? 1.5 : 1));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  maxFps = next.quality === 'high' ? 0 : 30;
+  document.body.classList.toggle('calm', next.calm);
+  wake();
+}
+
+const settingsEl = document.getElementById('settings')!;
+const settingsButton = document.getElementById('settings-button')!;
+settingsButton.innerHTML = ICONS.settings;
+settingsButton.addEventListener('click', () => {
+  settingsEl.hidden = !settingsEl.hidden;
+  settingsButton.setAttribute('aria-expanded', String(!settingsEl.hidden));
+});
+createSettingsPanel(settingsEl, settings, applySettings);
+applySettings(settings);
 
 function connect(): void {
   const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   const setStatus = (live: boolean) => {
     statusEl.classList.toggle('live', live);
     statusEl.title = live ? 'Live' : 'Reconnecting…';
+    statusEl.setAttribute('aria-label', statusEl.title);
   };
   socket.addEventListener('open', () => setStatus(true));
   socket.addEventListener('message', (event) => handle(JSON.parse(event.data as string) as ServerMessage));
@@ -223,7 +352,8 @@ function frameIslands(dt: number): void {
   let radius = focused ? 6 : 9;
   for (const group of framed) radius = Math.max(radius, group.position.distanceTo(focus) + 9);
 
-  const ease = Math.min(1, dt * 2);
+  // A long glide across the sky is the kind of motion reduced-motion users ask to be spared.
+  const ease = calm() ? 1 : Math.min(1, dt * 2);
   controls.target.lerp(focus, ease);
   desiredCamera.set(0.55, 0.5, 0.72).normalize().multiplyScalar(radius * 2.3).add(focus);
   camera.position.lerp(desiredCamera, ease);
@@ -277,13 +407,20 @@ function fitShadow(dt: number): void {
 
 const clock = new THREE.Clock();
 let frame = 0;
-renderer.setAnimationLoop(() => {
-  renderer.shadowMap.needsUpdate = frame++ % 2 === 0;
+let lastFrame = 0;
+renderer.setAnimationLoop((now) => {
+  const idle = !anyoneWorking && now - lastWake > WAKE_MS;
+  // A little slack, so a 60 Hz screen does not skip every other frame it could have kept.
+  const fps = idle ? IDLE_FPS : maxFps;
+  if (fps > 0 && now - lastFrame < 1000 / fps - 4) return;
+  lastFrame = now;
+  // At the slow rate every frame redraws its shadows, or they would lag visibly behind the bobbing islands.
+  renderer.shadowMap.needsUpdate = idle || frame++ % 2 === 0;
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
 
   for (const [key, island] of islands) {
-    island.labelsWanted = focusedSession ? key === focusedSession : islands.size === 1;
+    island.labelsWanted = settings.labels || (focusedSession ? key === focusedSession : islands.size === 1);
     island.update(dt, t);
     if (island.gone) {
       island.dispose();

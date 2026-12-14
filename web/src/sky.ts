@@ -158,6 +158,9 @@ export class Sky {
   readonly lightDirection = new THREE.Vector3(0.5, 1, 0.4).normalize();
   /** 0 in full day, 1 at night. */
   night = 0;
+  /** Pinned time of day from the settings; `?hour=` still wins. */
+  hourOverride: number | undefined;
+  latitude: number | undefined;
   private scene: THREE.Scene;
   private sun: THREE.Object3D;
   private moon: THREE.Object3D;
@@ -207,15 +210,20 @@ export class Sky {
     return model;
   }
 
+  /** Applies changed settings on the next frame instead of up to five seconds later. */
+  refresh(): void {
+    this.sinceUpdate = Infinity;
+  }
+
   update(dt: number): void {
     this.sinceUpdate += dt;
     if (this.sinceUpdate < 5) return;
     this.sinceUpdate = 0;
 
     const now = new Date();
-    const clock = parameter('hour') ?? now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+    const clock = parameter('hour') ?? this.hourOverride ?? now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
     const hour = ((clock % 24) + 24) % 24;
-    const times = sunTimes(now, parameter('lat') ?? DEFAULT_LATITUDE);
+    const times = sunTimes(now, parameter('lat') ?? this.latitude ?? DEFAULT_LATITUDE);
     const look = skyLook(hour, times);
 
     document.body.style.background = `linear-gradient(${look.top} 0%, ${look.middle} 55%, ${look.bottom} 100%)`;
