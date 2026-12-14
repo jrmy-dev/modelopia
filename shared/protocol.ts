@@ -1,4 +1,4 @@
-export const PROVIDERS = ['claude', 'codex', 'antigravity'] as const;
+export const PROVIDERS = ['claude', 'codex', 'antigravity', 'copilot'] as const;
 export type ProviderId = (typeof PROVIDERS)[number];
 
 export type Activity =
@@ -74,8 +74,8 @@ export interface UsageWindow {
   resetsAt?: number;
 }
 
-/** Subscriptions whose limits are shown; not all of them run agents in the world. */
-export type UsageProvider = ProviderId | 'copilot';
+/** Subscriptions whose limits are shown. */
+export type UsageProvider = ProviderId;
 
 /** Plan limits of one subscription (or one quota group inside it), shortest window first. */
 export interface UsageEntry {

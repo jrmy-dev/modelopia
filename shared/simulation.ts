@@ -60,6 +60,7 @@ const AGY_TOOLS: Tool[] = [
 const HELPER_TYPES: Partial<Record<ProviderId, readonly string[]>> = {
   claude: ['Explore', 'general-purpose', 'code-reviewer', 'test-runner'],
   codex: ['explorer', 'worker', 'reviewer'],
+  copilot: ['explore', 'task', 'code-review'],
 };
 
 class Stopped extends Error {}
@@ -139,14 +140,17 @@ async function hookStyle(post: Post, spec: SessionSpec, wait: Wait, take: Take):
       const [tool, targets] = forceFail ? BASH : pick(HOOK_STYLE_TOOLS);
       const call = { tool_name: tool, target: pick(targets) };
       await send('PreToolUse', call);
-      if (take('ask') || Math.random() < 0.04) {
+      // Copilot has no hook for a permission prompt, so it never asks on screen.
+      const ask = take('ask') || Math.random() < 0.04;
+      if (ask && provider !== 'copilot') {
         await send(askEvent, { ...call, notification_type: 'permission_prompt' });
         await wait(5000);
       }
       await wait(between(2200, 5000));
-      // Codex has no failure hook, so only Claude Code shows a failed call.
-      const failed = provider === 'claude' && (forceFail || (tool === 'Bash' && Math.random() < 0.25));
-      await send(failed ? 'PostToolUseFailure' : 'PostToolUse', call);
+      // Codex has no failure hook; Copilot reports one in its tool result, which the relay turns into a flag.
+      const failed = provider !== 'codex' && (forceFail || (tool === 'Bash' && Math.random() < 0.25));
+      if (provider === 'copilot') await send('PostToolUse', { ...call, failed });
+      else await send(failed ? 'PostToolUseFailure' : 'PostToolUse', call);
     }
     if (!spec.host && spec.helpers && turn % 2 === 0) await helpers(send, provider, String(turn), wait);
     await send('Stop');
@@ -162,7 +166,7 @@ async function helpers(
   turn: string,
   wait: Wait,
 ): Promise<void> {
-  const delegate = provider === 'codex' ? 'spawn_agent' : 'Agent';
+  const delegate = provider === 'codex' ? 'spawn_agent' : provider === 'copilot' ? 'task' : 'Agent';
   await send('PreToolUse', { tool_name: delegate });
   const count = 2 + Math.floor(Math.random() * 2);
   await Promise.all(
@@ -258,6 +262,7 @@ export const DEFAULT_SESSIONS: readonly SessionSpec[] = [
   { provider: 'codex', id: 'sim-codex-2', project: 'scripts', model: 'gpt-5.5-mini' },
   { provider: 'antigravity', id: 'sim-agy-1', project: 'game-jam', model: 'gemini-3.5-pro' },
   { provider: 'antigravity', id: 'sim-agy-2', project: 'docs', model: 'gemini-3.5-flash' },
+  { provider: 'copilot', id: 'sim-copilot-1', project: 'design-system', model: 'gpt-5.4-mini', helpers: true },
 ];
 
 /** Every so often the first Claude session hands a task to Codex, which visits its island. */

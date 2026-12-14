@@ -10,7 +10,8 @@ parachute in to lend a hand. A central islet shows how much of each subscription
 
 ![Five coding sessions, each on its own island, with the usage dock at the bottom](assets/brand/archipelago.jpg)
 
-Supported CLIs: **Claude Code**, **Codex CLI** and **Antigravity**.
+Supported CLIs: **Claude Code**, **Codex CLI**, **Antigravity** and **GitHub Copilot** (the
+`copilot` CLI and VS Code agent mode).
 
 ## How it works
 
@@ -77,6 +78,9 @@ It edits your user-level CLI configs, keeping a `.modelopia.bak` copy of each fi
   it; the previous setting is saved in `~/.modelopia/statusline-previous.json`.
 - `~/.codex/hooks.json`: hooks for Codex CLI events.
 - `~/.gemini/config/hooks.json`: a `modelopia` entry for Antigravity.
+- `~/.copilot/hooks/modelopia.json` (or under `$COPILOT_HOME`): a file of its own for the Copilot
+  CLI and VS Code agent mode, deleted on uninstall. Copilot has no hook for permission prompts, so
+  its sessions never show the yellow `!`.
 
 Preview with `npm run hooks install -- --dry-run`, check with `npm run hooks status`, and undo
 everything with `npm run hooks uninstall`.

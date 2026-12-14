@@ -31,21 +31,24 @@ const DEFAULT_FAMILY: Record<ProviderId, Family> = {
   claude: 'claude',
   codex: 'gpt',
   antigravity: 'gemini',
+  copilot: 'other',
 };
 
 export const PROVIDER_NAMES: Record<ProviderId, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
   antigravity: 'Antigravity',
+  copilot: 'Copilot',
 };
 
 export const PROVIDER_COLORS: Record<ProviderId, string> = {
   claude: '#e0805a',
   codex: '#4fa58c',
   antigravity: '#7d9bff',
+  copilot: '#8b6fd6',
 };
 
-export const USAGE_COLORS: Record<UsageProvider, string> = { ...PROVIDER_COLORS, copilot: '#8b6fd6' };
+export const USAGE_COLORS: Record<UsageProvider, string> = PROVIDER_COLORS;
 
 export const FAMILY_COLORS: Record<Family, string> = {
   claude: '#e0805a',
@@ -64,6 +67,8 @@ const VARIANTS: [RegExp, Variant][] = [
   [/codex/i, { id: 'codex', family: 'gpt', accessory: 'headphones', scale: 1 }],
   // Anchored on a separator: "gemini" itself contains "mini".
   [/(^|[-_. ])(mini|nano)\b/i, { id: 'gpt-mini', family: 'gpt', accessory: 'propeller', scale: 0.86, tint: { mint: '#a5e6d2', mint_dark: '#6fbfa6' } }],
+  // Microsoft's own models, served through Copilot; their "flash" is not Gemini's.
+  [/^mai[-_]/i, { id: 'mai', family: 'other', scale: 1 }],
   [/gpt|openai|^o\d/i, { id: 'gpt', family: 'gpt', accessory: 'crown', scale: 1.08, tint: { mint: '#63c9a8', mint_dark: '#3f9a7e' } }],
   [/flash|lite/i, { id: 'flash', family: 'gemini', accessory: 'bolt', scale: 0.88, tint: { gem: '#93b6ff' } }],
   [/neon/i, { id: 'neon', family: 'gemini', accessory: 'neon_rings', scale: 1.08, tint: { gem: '#6d7dff' } }],

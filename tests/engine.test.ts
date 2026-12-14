@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { categorize, normalize } from '../server/adapters.ts';
 import { Engine, STALE_AFTER_MS } from '../server/engine.ts';
+import type { ProviderId } from '../shared/protocol.ts';
 
-function feed(engine: Engine, provider: 'claude' | 'codex' | 'antigravity', event: string, payload: object, now = 0) {
+function feed(engine: Engine, provider: ProviderId, event: string, payload: object, now = 0) {
   return normalize(provider, { event, payload }).flatMap((e) => engine.apply(e, now));
 }
 
@@ -50,6 +51,26 @@ test('a claude session moves through activities and ends', () => {
   const removed = feed(engine, 'claude', 'SessionEnd', { session_id: 's1' });
   assert.deepEqual(removed, [{ type: 'remove', id: 'claude:s1' }]);
   assert.equal(engine.snapshot().length, 0);
+});
+
+test('copilot camelCase hooks drive a session without letting sub-agents end its turn', () => {
+  const engine = new Engine();
+  feed(engine, 'copilot', 'sessionStart', { session_id: 'c1', model: 'gpt-5.4-mini', project: 'demo' });
+  feed(engine, 'copilot', 'userPromptSubmitted', { session_id: 'c1' });
+  feed(engine, 'copilot', 'preToolUse', { session_id: 'c1', tool_name: 'bash' });
+  assert.equal(engine.snapshot()[0]?.activity, 'shell');
+
+  feed(engine, 'copilot', 'subagentStart', { session_id: 'c1', agent_id: 'a1', agent_type: 'explore' });
+  feed(engine, 'copilot', 'agentStop', { session_id: 'c1', agent_id: 'a1' });
+  assert.equal(engine.snapshot().find((a) => !a.parentId)?.activity, 'shell');
+
+  feed(engine, 'copilot', 'postToolUse', { session_id: 'c1', tool_name: 'bash', failed: true }, 40);
+  assert.equal(engine.snapshot().find((a) => !a.parentId)?.failedAt, 40);
+
+  feed(engine, 'copilot', 'subagentStop', { session_id: 'c1', agent_id: 'a1' });
+  feed(engine, 'copilot', 'agentStop', { session_id: 'c1' });
+  assert.equal(engine.snapshot()[0]?.activity, 'idle');
+  assert.deepEqual(feed(engine, 'copilot', 'sessionEnd', { session_id: 'c1' }), [{ type: 'remove', id: 'copilot:c1' }]);
 });
 
 test('sub-agents share the session island and leave on stop', () => {

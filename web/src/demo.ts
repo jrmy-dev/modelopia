@@ -78,6 +78,15 @@ const CLIS: { provider: ProviderId; label: string; models: [label: string, id: s
       ['Claude Sonnet', 'claude-sonnet-5-5'],
     ],
   },
+  {
+    provider: 'copilot',
+    label: 'Copilot CLI',
+    models: [
+      ['GPT-5.4 mini', 'gpt-5.4-mini'],
+      ['Claude Sonnet', 'claude-sonnet-5-5'],
+      ['MAI Code 2 Flash', 'mai-code-2-flash'],
+    ],
+  },
 ];
 
 const PROJECTS = ['side-quest', 'mobile-app', 'dotfiles', 'ml-lab', 'infra', 'portfolio', 'chatbot', 'game-mod', 'blog'];
@@ -148,15 +157,18 @@ function createPlayground(sessions: Map<string, SimSession>, spawn: (provider: P
     if (sessions.has(kept)) target.value = kept;
     const chosen = sessions.get(target.value);
     for (const button of [helpers, ask, fail, end]) button.disabled = !chosen;
-    // Antigravity reports no sub-agents, and Codex no failed calls.
+    // Antigravity reports no sub-agents, Codex no failed calls, Copilot no permission prompts.
     if (chosen?.spec.provider === 'antigravity') helpers.disabled = true;
     if (chosen?.spec.provider === 'codex') fail.disabled = true;
+    if (chosen?.spec.provider === 'copilot') ask.disabled = true;
     hint.textContent =
       chosen?.spec.provider === 'antigravity'
         ? "Antigravity reports no sub-agents, so it can't show helpers."
         : chosen?.spec.provider === 'codex'
           ? 'Codex has no hook for failed tool calls.'
-          : '';
+          : chosen?.spec.provider === 'copilot'
+            ? "Copilot has no hook for permission prompts, so it can't show the !."
+            : '';
     spawnButton.disabled = sessions.size >= MAX_SESSIONS;
   };
   target.addEventListener('change', refresh);

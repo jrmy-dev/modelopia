@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Registers or removes the Modelopia hook in each CLI's user config.
 // Usage: node scripts/hooks.mjs <install|uninstall|status> [--dry-run]
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -61,6 +61,26 @@ const CODEX_EVENTS = [
   'Stop',
   'Interrupt',
 ];
+// The Copilot CLI, the VS Code agent and JetBrains' Copilot all read ~/.copilot/hooks; only the CLI's
+// camelCase names are sure to fire everywhere, and the payload does not always name the event.
+const COPILOT_EVENTS = [
+  'sessionStart',
+  'sessionEnd',
+  'userPromptSubmitted',
+  'preToolUse',
+  'postToolUse',
+  'errorOccurred',
+  'agentStop',
+  'subagentStart',
+  'subagentStop',
+];
+// Copilot denies a tool when its preToolUse hook fails, so a moved checkout must still exit cleanly.
+const copilotHandler = (event) => ({
+  type: 'command',
+  bash: `${command('copilot', event)} || true`,
+  powershell: `${command('copilot', event)}; exit 0`,
+  timeoutSec: 2,
+});
 // Antigravity wraps tool events in matcher groups and does not put the event name in the payload.
 const AGY_EVENTS = [
   { name: 'SessionStart', grouped: false },
@@ -125,6 +145,19 @@ const TARGETS = [
       config[AGY_ENTRY] = entry;
     },
   },
+  {
+    name: 'GitHub Copilot',
+    file: join(process.env.COPILOT_HOME || join(homedir(), '.copilot'), 'hooks', 'modelopia.json'),
+    // The whole file is ours: uninstalling deletes it.
+    ownFile: true,
+    strip: (config) => {
+      for (const key of Object.keys(config)) delete config[key];
+    },
+    add: (config) => {
+      config.version = 1;
+      config.hooks = Object.fromEntries(COPILOT_EVENTS.map((event) => [event, [copilotHandler(event)]]));
+    },
+  },
 ];
 
 function run(action, dryRun) {
@@ -144,6 +177,12 @@ function run(action, dryRun) {
       continue;
     }
 
+    if (target.ownFile && action === 'uninstall') {
+      console.log(`${target.name}: ${existed ? `${dryRun ? 'would remove' : 'removed'} ${target.file}` : 'nothing to change'}`);
+      if (existed && !dryRun) rmSync(target.file);
+      continue;
+    }
+
     target.strip(config);
     if (action === 'install') target.add(config, dryRun);
 
@@ -156,7 +195,7 @@ function run(action, dryRun) {
     if (dryRun) continue;
 
     mkdirSync(dirname(target.file), { recursive: true });
-    if (existed && !existsSync(target.file + BACKUP_SUFFIX)) {
+    if (existed && !target.ownFile && !existsSync(target.file + BACKUP_SUFFIX)) {
       copyFileSync(target.file, target.file + BACKUP_SUFFIX);
     }
     writeFileSync(target.file, next);
