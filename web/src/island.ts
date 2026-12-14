@@ -214,6 +214,8 @@ export class Island {
   readonly group = new THREE.Group();
   readonly slot: number;
   gone = false;
+  /** Helpers' names and tasks clutter the wide view: they show on the followed island, or a lone one. */
+  labelsWanted = true;
 
   private assets: Assets;
   private home: THREE.Vector3;
@@ -281,6 +283,7 @@ export class Island {
 
   upsert(agent: AgentState): void {
     this.sinking = false;
+    this.scenery.hold();
     if (!agent.parentId) {
       this.model = agent.model;
       // The session's model can arrive after its helpers did: let them pick up the right head.
@@ -332,7 +335,7 @@ export class Island {
     const seats = this.assignSeats();
 
     const helpers = [...this.characters.values()].filter((c) => c.isHelper).length;
-    const showLabels = helpers <= LABELLED_HELPER_LIMIT;
+    const showLabels = this.labelsWanted && helpers <= LABELLED_HELPER_LIMIT;
     for (const character of this.characters.values()) {
       if (character.isHelper) character.setLabelVisible(showLabels);
       character.update(dt, t, seats.get(character.state.id)!);
@@ -358,7 +361,10 @@ export class Island {
       return alive;
     });
 
-    if (this.empty && this.departing.length === 0) this.sinking = true;
+    if (this.empty && this.departing.length === 0) {
+      this.sinking = true;
+      this.scenery.release();
+    }
     this.presence = THREE.MathUtils.clamp(this.presence + (this.sinking ? -dt * 0.9 : dt * 1.5), 0, 1);
     if (this.sinking && this.presence === 0) {
       this.gone = true;

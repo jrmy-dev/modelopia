@@ -21,6 +21,8 @@ BLEND_PATH = ROOT / "assets" / "modelopia.blend"
 PREVIEW_DIR = ROOT / "assets" / "preview"
 
 random.seed(7)
+# Random rotations of later details; their jitter still draws from the global stream.
+details = random.Random(11)
 
 # Must run before any material is created: it wipes every datablock.
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -36,7 +38,7 @@ def srgb(hex_color):
 _materials = {}
 
 
-def material(name, hex_color, emission=0.0, roughness=0.75):
+def material(name, hex_color, emission=0.0, roughness=0.75, alpha=1.0):
     if name in _materials:
         return _materials[name]
     mat = bpy.data.materials.new(name)
@@ -52,6 +54,14 @@ def material(name, hex_color, emission=0.0, roughness=0.75):
     if emission:
         bsdf.inputs["Emission Color"].default_value = color
         bsdf.inputs["Emission Strength"].default_value = emission
+    if alpha < 1.0:
+        # The glTF exporter only writes alphaMode BLEND when the material renders blended.
+        bsdf.inputs["Alpha"].default_value = alpha
+        for attr, value in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND")):
+            try:
+                setattr(mat, attr, value)
+            except (AttributeError, TypeError):
+                pass
     _materials[name] = mat
     return mat
 
@@ -116,11 +126,13 @@ class Asset:
         )
         self._add(part, mat, loc, rot, (1, 1, 1), smooth, jitter)
 
-    def torus(self, major, minor, loc, mat, rot=(0, 0, 0), scale=(1, 1, 1), major_segments=24, minor_segments=8):
+    def torus(self, major, minor, loc, mat, rot=(0, 0, 0), scale=(1, 1, 1), major_segments=24, minor_segments=8, sweep=1.0):
+        """A ring, or an open arc of it when sweep < 1 (a fraction of the full turn, starting along +X)."""
         part = bmesh.new()
+        closed = sweep >= 1.0
         rings = []
-        for i in range(major_segments):
-            a = 2 * math.pi * i / major_segments
+        for i in range(major_segments + (0 if closed else 1)):
+            a = 2 * math.pi * sweep * i / major_segments
             ring = []
             for j in range(minor_segments):
                 b = 2 * math.pi * j / minor_segments
@@ -129,7 +141,7 @@ class Asset:
             rings.append(ring)
         for i in range(major_segments):
             for j in range(minor_segments):
-                ni, nj = (i + 1) % major_segments, (j + 1) % minor_segments
+                ni, nj = (i + 1) % len(rings), (j + 1) % minor_segments
                 part.faces.new((rings[i][j], rings[ni][j], rings[ni][nj], rings[i][nj]))
         self._add(part, mat, loc, rot, scale, True)
 
@@ -191,6 +203,10 @@ ROCK = material("rock", "#8c8794")
 ROCK_DARK = material("rock_dark", "#6f6a78")
 STONE = material("stone", "#b9b6c2")
 IRON = material("iron", "#565b66", roughness=0.45)
+COPPER = material("copper", "#c98250", roughness=0.45)
+COPPER_DARK = material("copper_dark", "#94563a", roughness=0.5)
+GLASS = material("glass", "#e4f6ff", roughness=0.1, alpha=0.26)
+WATER_DEEP = material("water_deep", "#4f9fd6", emission=0.2, roughness=0.2)
 FIRE = material("fire", "#ff8a3c", emission=3.0)
 FIRE_CORE = material("fire_core", "#ffd76a", emission=3.5)
 SUN = material("sun", "#ffd66b", emission=0.75, roughness=0.9)
@@ -451,6 +467,8 @@ def jar():
     for i in range(4):
         angle = math.pi / 4 + i * math.pi / 2
         a.cone(0.022, 0.022, 1.06, (0.27 * math.cos(angle), 0.27 * math.sin(angle), 0.1), IRON, segments=6)
+    # Fits between the liquid (r 0.22) and the posts, so the app's liquid reads as sitting in glass.
+    a.cone(0.24, 0.24, 1.06, (0, 0, 0.1), GLASS, segments=14)
     a.cone(0.3, 0.32, 0.08, (0, 0, 1.16), STONE, segments=12, smooth=False)
     a.sphere(0.08, (0, 0, 1.28), GOLD, segments=10, rings=6)
     return a.build()
@@ -488,20 +506,55 @@ def moon():
 
 
 def island_top(a, sides):
-    """The part every island shares: a flat walkable disc of radius 5 on a wedge of grass and dirt."""
-    a.cone(4.9, 5.3, 0.5, (0, 0, -0.5), GRASS, segments=sides, smooth=False, jitter=0.12)
-    a.cone(4.4, 4.95, 0.7, (0, 0, -1.15), DIRT, segments=sides, smooth=False, jitter=0.1)
+    """The part every island shares: a flat walkable disc of radius 5 on a wedge of grass and dirt.
+
+    The grass slab is wider than the dirt below it, so its lip overhangs and shades the cliff.
+    """
+    a.cone(5.05, 5.3, 0.3, (0, 0, -0.3), GRASS, segments=sides, smooth=False, jitter=0.07)
+    a.cone(4.95, 5.1, 0.12, (0, 0, -0.38), GRASS_DARK, segments=sides, smooth=False, jitter=0.05)
+    a.cone(4.3, 4.7, 0.8, (0, 0, -1.12), DIRT, segments=sides, smooth=False, jitter=0.1)
+    # Jitter can lift the slab caps above the walkable disc and bury the station footings and pond.
+    for vert in a.bm.verts:
+        vert.co.z = min(vert.co.z, -0.005)
     a.cone(5.0, 5.0, 0.02, (0, 0, -0.02), GRASS, segments=sides, smooth=False)
     a.cone(1.5, 1.5, 0.03, (0, 0, -0.015), GRASS_DARK, segments=14, smooth=False)
+
+
+def strata(a, r_bottom, r_top, depth, loc, segments, jitter, bands=5):
+    """A tapering rock column stacked from bands: thick pale layers split by thin, recessed dark seams."""
+    x, y, z = loc
+    # Thick and thin layers alternate, starting and ending on a thick one.
+    weights = [1.0 if i % 2 == 0 else 0.45 for i in range(bands)]
+    total = sum(weights)
+    start = 0.0
+    for i, weight in enumerate(weights):
+        t0, t1 = start / total, (start + weight) / total
+        start += weight
+        seam = i % 2 == 1
+        inset = 0.88 if seam else 1.0
+        r0 = (r_bottom + (r_top - r_bottom) * t0) * inset
+        r1 = (r_bottom + (r_top - r_bottom) * t1) * inset
+        # Overlap the next band a little so jitter never opens a gap between layers.
+        overlap = 0.0 if i == bands - 1 else 0.08
+        a.cone(r0, r1, depth * (t1 - t0) + overlap, (x, y, z + depth * t0), ROCK_DARK if seam else ROCK,
+               rot=(0, 0, details.uniform(0, math.pi)), segments=segments, smooth=False, jitter=jitter)
+
+
+def floating_rocks(a, spots):
+    """Pebbles hanging free just below the island, in the same mesh so they cost no extra draw call."""
+    for i, (x, y, z, r) in enumerate(spots):
+        a.ico(r, (x, y, z), ROCK_DARK if i % 2 else ROCK, subdivisions=1, scale=(1, 1, 0.8),
+              rot=(0, 0, details.uniform(0, math.pi)), jitter=r * 0.15)
 
 
 def island_a():
     """Classic: one tapering root of rock."""
     a = Asset("island_a")
     island_top(a, 11)
-    a.cone(0.5, 4.5, 4.2, (0, 0, -5.3), ROCK, segments=9, smooth=False, jitter=0.22)
+    strata(a, 0.5, 4.5, 4.2, (0, 0, -5.3), segments=9, jitter=0.18)
     for x, y, z, r in ((2.6, 1.4, -2.4, 0.9), (-2.2, -1.9, -2.9, 1.1), (-1.0, 2.6, -2.0, 0.7), (1.2, -2.8, -3.4, 0.6)):
         a.ico(r, (x, y, z), ROCK_DARK, subdivisions=1, scale=(1, 1, 1.4), jitter=0.12)
+    floating_rocks(a, ((2.5, -0.6, -4.5, 0.32), (-1.9, 1.5, -5.3, 0.24), (0.7, 1.9, -6.3, 0.18), (-0.4, -1.4, -6.0, 0.14)))
     return a.build()
 
 
@@ -509,8 +562,9 @@ def island_b():
     """Chunky: a shallow bowl packed with boulders."""
     a = Asset("island_b")
     island_top(a, 9)
-    a.cone(2.6, 4.5, 2.1, (0, 0, -3.2), ROCK, segments=8, smooth=False, jitter=0.25)
+    strata(a, 2.6, 4.5, 2.1, (0, 0, -3.2), segments=8, jitter=0.2, bands=3)
     a.cone(0.9, 2.7, 1.3, (0.2, -0.1, -4.4), ROCK_DARK, segments=7, smooth=False, jitter=0.2)
+    floating_rocks(a, ((2.2, 1.0, -4.6, 0.3), (-1.6, -1.8, -4.9, 0.22), (0.4, 0.3, -5.4, 0.2)))
     for i in range(7):
         angle = 2 * math.pi * i / 7 + 0.3
         radius = 2.4 + (i % 3) * 0.5
@@ -523,12 +577,13 @@ def island_c():
     """Spire: a long needle with two smaller ones, and crystals caught in the rock."""
     a = Asset("island_c")
     island_top(a, 13)
-    a.cone(1.6, 4.5, 2.0, (0, 0, -3.1), ROCK, segments=10, smooth=False, jitter=0.2)
-    a.cone(0.08, 1.7, 5.4, (0.1, 0, -8.4), ROCK, segments=7, smooth=False, jitter=0.12)
+    strata(a, 1.6, 4.5, 2.0, (0, 0, -3.1), segments=10, jitter=0.16, bands=3)
+    strata(a, 0.08, 1.7, 5.4, (0.1, 0, -8.4), segments=7, jitter=0.1)
     a.cone(0.06, 0.9, 3.0, (1.9, 0.8, -5.6), ROCK_DARK, segments=6, smooth=False, jitter=0.1)
     a.cone(0.06, 0.8, 2.4, (-1.7, -1.2, -5.1), ROCK_DARK, segments=6, smooth=False, jitter=0.1)
     for x, y, z, tilt in ((2.9, -1.0, -2.2, 0.5), (-2.6, 1.6, -2.4, -0.6), (0.6, 2.9, -2.6, 0.3)):
         a.ico(0.3, (x, y, z), CRYSTAL, subdivisions=1, scale=(0.6, 0.6, 2.0), rot=(tilt, tilt * 0.7, 0))
+    floating_rocks(a, ((-1.2, 1.8, -4.3, 0.26), (2.6, -0.6, -4.0, 0.2), (-0.9, -0.6, -7.2, 0.16)))
     return a.build()
 
 
@@ -536,9 +591,10 @@ def island_d():
     """Twin: a smaller rock rides alongside, joined by a ledge."""
     a = Asset("island_d")
     island_top(a, 10)
-    a.cone(0.7, 4.5, 3.6, (0, 0, -4.7), ROCK, segments=8, smooth=False, jitter=0.22)
+    strata(a, 0.7, 4.5, 3.6, (0, 0, -4.7), segments=8, jitter=0.18)
     for x, y, z, r in ((-2.4, 1.8, -2.5, 1.0), (1.6, 2.4, -2.9, 0.8)):
         a.ico(r, (x, y, z), ROCK_DARK, subdivisions=1, scale=(1, 1, 1.4), jitter=0.12)
+    floating_rocks(a, ((-1.8, -1.2, -4.4, 0.28), (0.6, 1.6, -5.3, 0.2), (-0.5, -0.3, -5.6, 0.15)))
     # The satellite sits beyond the rim, below the walkable disc, so nothing walks into it.
     cx, cy = 5.9, -2.6
     a.cone(1.25, 1.45, 0.35, (cx, cy, -1.05), GRASS, segments=7, smooth=False, jitter=0.06)
@@ -547,8 +603,26 @@ def island_d():
     return a.build()
 
 
+def footing(a, size, center=(0, 0), round_base=False, path_from=0.9):
+    """A low stone plinth and stepping stones toward the island centre (local -Y).
+
+    They live in the station rather than the island top because the app spins each island base at random
+    while the stations stay on fixed axes; tops stay below 0.06 so walkers don't visibly float.
+    """
+    if round_base:
+        a.cone(size[0] / 2 + 0.05, size[0] / 2, 0.05, (*center, 0), STONE, segments=14, smooth=False)
+    else:
+        a.box((size[0], size[1], 0.05), (center[0], center[1], 0.025), STONE, bevel=0.015)
+    for i in range(3):
+        r = 0.2 - i * 0.025
+        x = details.uniform(-0.12, 0.12)
+        a.cone(r, r * 0.9, 0.04, (x, -path_from - i * 0.5, -0.005), STONE, rot=(0, 0, details.uniform(0, 1)),
+               segments=7, smooth=False, jitter=0.012)
+
+
 def library():
     a = Asset("library")
+    footing(a, (2.0, 0.8), center=(0, 0.05), path_from=1.45)
     a.box((1.7, 0.5, 1.7), (0, 0.05, 0.85), WOOD_DARK, bevel=0.03)
     for row in range(3):
         z = 0.2 + row * 0.52
@@ -564,11 +638,16 @@ def library():
     a.cone(0.06, 0.06, 0.6, (0.0, -1.0, 0), WOOD_DARK, segments=8)
     a.box((0.5, 0.36, 0.05), (0, -1.0, 0.63), WOOD, rot=(0.35, 0, 0))
     a.box((0.42, 0.28, 0.03), (0, -1.01, 0.67), CREAM, rot=(0.35, 0, 0))
+    # A small reading lamp on top of the shelves.
+    a.cone(0.07, 0.06, 0.04, (0.6, 0.02, 1.77), COPPER_DARK, segments=8)
+    a.sphere(0.06, (0.6, 0.02, 1.87), LAMP, scale=(1, 1, 1.25), segments=10, rings=6)
+    a.cone(0.05, 0.0, 0.06, (0.6, 0.02, 1.93), COPPER_DARK, segments=8)
     return a.build()
 
 
 def workshop():
     a = Asset("workshop")
+    footing(a, (1.9, 1.0))
     a.box((1.6, 0.7, 0.1), (0, 0, 0.72), WOOD, bevel=0.02)
     for x in (-0.7, 0.7):
         for y in (-0.26, 0.26):
@@ -582,11 +661,17 @@ def workshop():
     for x, color in ((0.1, GLOW_YELLOW), (0.3, GLOW_CYAN), (0.5, CORAL)):
         a.box((0.12, 0.03, 0.26), (x, 0.29, 1.08), color)
     a.cone(0.16, 0.2, 0.22, (0.62, -0.1, 0.77), IRON, segments=10)
+    # Desk lamp: the arm leans over the work so the bulb hangs under its shade.
+    a.cone(0.07, 0.06, 0.03, (-0.72, 0.18, 0.77), IRON, segments=8)
+    a.cone(0.014, 0.014, 0.34, (-0.72, 0.18, 0.79), IRON, rot=(0.45, 0, 0), segments=6)
+    a.cone(0.1, 0.035, 0.1, (-0.72, 0.02, 1.0), COPPER, segments=10)
+    a.sphere(0.04, (-0.72, 0.02, 1.0), LAMP, segments=8, rings=6)
     return a.build()
 
 
 def console():
     a = Asset("console")
+    footing(a, (2.3, 1.0), center=(0.22, 0.03))
     a.box((1.5, 0.7, 0.08), (0, 0, 0.7), SLATE, bevel=0.02)
     for x in (-0.65, 0.65):
         a.box((0.08, 0.6, 0.68), (x, 0, 0.34), SLATE_DARK)
@@ -602,9 +687,23 @@ def console():
 
 def observatory():
     a = Asset("observatory")
+    footing(a, (2.1, 2.1), round_base=True, path_from=1.3)
     a.cone(0.85, 0.8, 0.8, (0, 0, 0), STONE, segments=12, smooth=False)
-    a.sphere(0.8, (0, 0, 0.8), WHITE, scale=(1, 1, 0.85), segments=16, rings=10)
-    a.torus(0.8, 0.05, (0, 0, 0.8), GEM_DARK, major_segments=16, minor_segments=6)
+    # Slightly narrower than the drum's flat faces, so the hidden lower half can't poke through them.
+    a.sphere(0.77, (0, 0, 0.8), COPPER, scale=(1, 1, 0.88), segments=16, rings=10)
+    a.torus(0.8, 0.05, (0, 0, 0.8), COPPER_DARK, major_segments=16, minor_segments=6)
+    for angle in (0.0, math.pi / 4, math.pi / 2, 3 * math.pi / 4):
+        a.torus(0.77, 0.022, (0, 0, 0.8), COPPER_DARK, rot=(math.pi / 2, 0, angle), scale=(1, 0.88, 1),
+                major_segments=10, minor_segments=5, sweep=0.5)
+    # Warm windows: one in the dome, two in the drum on either side of the door.
+    elevation, heading = 0.55, -math.pi / 2 + 0.75
+    a.sphere(0.11, (0.77 * math.cos(elevation) * math.cos(heading), 0.77 * math.cos(elevation) * math.sin(heading),
+                    0.8 + 0.68 * math.sin(elevation)), LAMP, scale=(0.3, 1, 1), rot=(0, -elevation, heading),
+             segments=10, rings=6)
+    for heading in (-math.pi / 2 - 1.1, -math.pi / 2 + 1.1):
+        x, y = math.cos(heading), math.sin(heading)
+        a.box((0.04, 0.24, 0.3), (0.81 * x, 0.81 * y, 0.45), WOOD_DARK, rot=(0, 0, heading))
+        a.box((0.05, 0.17, 0.22), (0.82 * x, 0.82 * y, 0.45), LAMP, rot=(0, 0, heading))
     a.box((0.3, 0.06, 0.5), (0, -0.8, 0.32), WOOD_DARK, bevel=0.02)
     a.cone(0.13, 0.17, 1.1, (0, 0.1, 1.2), GEM_DARK, rot=(0.7, 0, 0), segments=12)
     a.torus(0.17, 0.03, (0, -0.61, 2.04), GOLD, rot=(0.7, 0, 0), major_segments=12, minor_segments=6)
@@ -689,12 +788,16 @@ def flowers():
 
 def pond():
     a = Asset("pond")
-    a.cone(0.72, 0.72, 0.03, (0, 0, 0.005), WATER, segments=12, smooth=False)
+    # The island top is one opaque slab the pond is merely dropped on, so the hollow is faked: a raised
+    # bank, water sitting below its crest and a darker middle that reads as depth.
+    a.torus(0.8, 0.13, (0, 0, 0.0), DIRT, scale=(1, 1, 0.45), major_segments=16, minor_segments=6)
+    a.cone(0.76, 0.76, 0.03, (0, 0, -0.005), WATER, segments=14, smooth=False)
+    a.cone(0.42, 0.42, 0.03, (0.05, 0.03, 0.005), WATER_DEEP, segments=10, smooth=False)
     for i in range(7):
         angle = 2 * math.pi * i / 7
-        a.ico(0.13 + (i % 2) * 0.04, (0.76 * math.cos(angle), 0.76 * math.sin(angle), 0.05), STONE,
+        a.ico(0.13 + (i % 2) * 0.04, (0.86 * math.cos(angle), 0.86 * math.sin(angle), 0.06), STONE,
               subdivisions=1, scale=(1, 1, 0.6), jitter=0.02)
-    a.sphere(0.13, (0.2, -0.15, 0.03), LEAF, scale=(1, 1, 0.12), segments=8, rings=4)
+    a.sphere(0.13, (0.25, -0.2, 0.03), LEAF, scale=(1, 1, 0.12), segments=8, rings=4)
     return a.build()
 
 
@@ -786,6 +889,104 @@ def cloud():
     return a.build()
 
 
+# ---------------------------------------------------------------- ambient occlusion
+# Baked into a colour attribute that three.js multiplies into the base colour (GLTFLoader turns on
+# vertexColors for any primitive carrying COLOR_0). Every mesh gets the attribute, white where no AO is
+# wanted: the app's dye() shares one recoloured material per name across meshes, and a vertex-colour
+# material on geometry without colours renders black.
+
+UNLIT_AO = {"sun", "moon", "cloud", "flame", "liquid"}
+AIRBORNE = {"crown", "wizard_hat", "wreath", "beret", "sprout", "headphones", "propeller", "saturn_ring", "bolt",
+            "neon_rings", "parachute"}
+AO_FLOOR = 0.55
+AO_RAYS = 24
+
+
+def _hemisphere(count):
+    """Fixed cosine-weighted directions around +Z, so the bake is deterministic and needs no weighting."""
+    golden = math.pi * (3 - math.sqrt(5))
+    dirs = []
+    for i in range(count):
+        u = (i + 0.5) / count
+        r = math.sqrt(u)
+        dirs.append(Vector((r * math.cos(i * golden), r * math.sin(i * golden), math.sqrt(1 - u))))
+    return dirs
+
+
+def bake_ao(obj):
+    from mathutils.bvhtree import BVHTree
+
+    mesh = obj.data
+    attr = mesh.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+    mesh.color_attributes.active_color = attr
+    values = [1.0] * (len(mesh.loops) * 4)
+    name = obj.name
+    if name in UNLIT_AO or not mesh.polygons:
+        attr.data.foreach_set("color", values)
+        return
+
+    zs = [v.co.z for v in mesh.vertices]
+    span = max(max(v.co[i] for v in mesh.vertices) - min(v.co[i] for v in mesh.vertices) for i in range(3))
+    reach = min(max(span * 0.2, 0.08), 0.9)
+    # Props stand on the island top, so an invisible floor at z=0 darkens their feet.
+    grounded = not (name.startswith(("island", "head_")) or name in AIRBORNE) and min(zs) > -0.05
+    tree = BVHTree.FromPolygons([v.co for v in mesh.vertices], [p.vertices for p in mesh.polygons])
+    hemisphere = _hemisphere(AO_RAYS)
+    eps = reach * 0.01 + 1e-4
+
+    def occlusion(origin, normal):
+        turn = normal.to_track_quat("Z", "Y")
+        blocked = 0.0
+        for d in hemisphere:
+            direction = turn @ d
+            hit = tree.ray_cast(origin, direction, reach)
+            dist = hit[3] if hit[0] is not None else None
+            if grounded and direction.z < -1e-4 and origin.z > 0:
+                floor = -origin.z / direction.z
+                if floor < reach and (dist is None or floor < dist):
+                    dist = floor
+            if dist is not None:
+                blocked += 1.0 - dist / reach
+        return blocked / len(hemisphere)
+
+    smooth_cache = {}
+    for poly in mesh.polygons:
+        center = poly.center
+        for li in poly.loop_indices:
+            vi = mesh.loops[li].vertex_index
+            co = mesh.vertices[vi].co
+            if poly.use_smooth:
+                if vi not in smooth_cache:
+                    n = mesh.vertices[vi].normal
+                    smooth_cache[vi] = occlusion(co + n * eps, n)
+                occ = smooth_cache[vi]
+            else:
+                # Pull the origin slightly into its face so rays don't graze the neighbouring faces.
+                n = poly.normal
+                occ = occlusion(co.lerp(center, 0.05) + n * eps, n)
+            shade = 1.0 - (1.0 - AO_FLOOR) * min(1.0, occ * 1.6)
+            values[li * 4 : li * 4 + 3] = (shade, shade, shade)
+    attr.data.foreach_set("color", values)
+
+
+def show_vertex_colors():
+    """Preview only: multiplies the baked AO into each material, as three.js does. The export stays untouched."""
+    for mat in bpy.data.materials:
+        if not mat.node_tree:
+            continue
+        nodes, links = mat.node_tree.nodes, mat.node_tree.links
+        bsdf = next((n for n in nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is None:
+            continue
+        ao = nodes.new("ShaderNodeVertexColor")
+        ao.layer_name = "Color"
+        multiply = nodes.new("ShaderNodeVectorMath")
+        multiply.operation = "MULTIPLY"
+        multiply.inputs[1].default_value = bsdf.inputs["Base Color"].default_value[:3]
+        links.new(ao.outputs["Color"], multiply.inputs[0])
+        links.new(multiply.outputs[0], bsdf.inputs["Base Color"])
+
+
 # ---------------------------------------------------------------- scene
 
 
@@ -837,11 +1038,15 @@ def main():
         tree, pine, cactus, mushroom, bush, flowers, pond, lantern, crystal, snowman, stump, palm, pumpkin, cairn, flag, rock, cloud,
     ]
     objects = {fn.__name__: fn() for fn in builders}
+    for obj in bpy.context.scene.objects:
+        if obj.type == "MESH":
+            bake_ao(obj)
 
     GLB_PATH.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(
         filepath=str(GLB_PATH), export_format="GLB", export_apply=True, export_yup=True,
         export_cameras=False, export_lights=False, export_animations=False,
+        export_vertex_color="ACTIVE", export_all_vertex_colors=False,
     )
     print(f"Exported {len(objects)} assets to {GLB_PATH}")
 
@@ -908,8 +1113,12 @@ def main():
         else:
             objects[accessory].location = (x, -60, 0.70 + top)
 
+    show_vertex_colors()
     setup_preview_lighting()
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    render_preview("islands", (-44.0, 0.0, -7.0), (-44, 30, -3.5), 46.0)
+    render_preview("stations", (3.0, 1.0, 3.2), (0, -3.3, 0.8), 6.0)
+    render_preview("lamps", (-1.0, -1.0, 3.5), (2.0, 2.0, 1.0), 6.5)
     render_preview("characters", (3.0, -27.0, 3.0), (0, -20, 0.6), 6.0)
     render_preview("world", (11.0, -13.0, 10.0), (0, 0, -1.2), 16.0)
     render_preview("decor", (2.0, -32.0, 4.0), (2.0, -24, 0.6), 15.5)

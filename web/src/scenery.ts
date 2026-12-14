@@ -128,6 +128,13 @@ function claimBiome(project: string, first: number): Biome {
   return biome;
 }
 
+/** Takes back a biome an island already wears, even if another project picked it up meanwhile. */
+function holdBiome(project: string, biome: Biome): void {
+  const claim = claims.get(project);
+  if (claim) claim.islands++;
+  else claims.set(project, { biome, islands: 1 });
+}
+
 function releaseBiome(project: string): void {
   const claim = claims.get(project);
   if (claim && --claim.islands === 0) claims.delete(project);
@@ -167,6 +174,8 @@ export class Scenery {
   readonly size: number;
 
   private project: string;
+  private biome: Biome;
+  private holding = true;
   private particles: THREE.Points;
   private motion: 'fall' | 'float';
   private phases: number[] = [];
@@ -178,6 +187,7 @@ export class Scenery {
 
     this.project = project;
     const biome = claimBiome(project, Math.floor(fixed() * BIOMES.length));
+    this.biome = biome;
     const colors = palette(biome);
     const place = (name: string, radius: number, angle: number, scale: number, turn: number) => {
       const model = assets.clone(name);
@@ -261,8 +271,22 @@ export class Scenery {
     attribute.needsUpdate = true;
   }
 
-  dispose(): void {
+  /** A sinking island frees its biome at once, so a project arriving meanwhile can have it. */
+  release(): void {
+    if (!this.holding) return;
     releaseBiome(this.project);
+    this.holding = false;
+  }
+
+  /** The island came back up before it was gone. */
+  hold(): void {
+    if (this.holding) return;
+    holdBiome(this.project, this.biome);
+    this.holding = true;
+  }
+
+  dispose(): void {
+    this.release();
     this.particles.geometry.dispose();
     (this.particles.material as THREE.Material).dispose();
   }

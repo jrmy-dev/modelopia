@@ -112,7 +112,8 @@ export class UsageHub {
       pedestal.gauges[1].group.visible = left.length > 1;
 
       const short = SHORT_NAMES[entry.id] ?? entry.label;
-      const text = left.length ? `${short} ${left[0]}%` : `${short} ?`;
+      // The pill's colour and the usage dock already name the subscription: the jar only says what is left.
+      const text = left.length ? `${left[0]}%` : `${short} ?`;
       if (text !== pedestal.text) {
         if (pedestal.label) disposeLabel(pedestal.label);
         pedestal.label = makeLabel(text, USAGE_COLORS[entry.provider], '#ffffff');
