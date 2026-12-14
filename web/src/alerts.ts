@@ -5,30 +5,6 @@ const STORAGE_KEY = 'modelopia.alerts';
 /** A turn shorter than this ends without a word: you were probably still watching. */
 const LONG_TURN_MS = 60_000;
 
-function favicon(alert: boolean): string {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 32;
-  const ctx = canvas.getContext('2d')!;
-  // A tiny floating island; it turns amber and grows a mark when someone is waiting.
-  ctx.fillStyle = alert ? '#f2b84b' : '#8fd16a';
-  ctx.beginPath();
-  ctx.ellipse(16, 13, 13, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#8c8794';
-  ctx.beginPath();
-  ctx.moveTo(4, 15);
-  ctx.lineTo(28, 15);
-  ctx.lineTo(16, 30);
-  ctx.closePath();
-  ctx.fill();
-  if (alert) {
-    ctx.fillStyle = '#2b3440';
-    ctx.fillRect(14.5, 5, 3, 8);
-    ctx.fillRect(14.5, 15, 3, 3);
-  }
-  return canvas.toDataURL('image/png');
-}
-
 /**
  * Calls for attention when the page is not being watched: a count in the tab title and an amber
  * favicon always; a chime and a system notification when the bell is on.
@@ -41,7 +17,7 @@ export class Alerts {
   private icon: HTMLLinkElement;
   private waiting = new Set<string>();
   private busySince = new Map<string, number>();
-  private icons = { calm: favicon(false), alert: favicon(true) };
+  private icons = { calm: '/favicon-32.png', alert: '/favicon-alert-32.png' };
 
   constructor(button: HTMLElement, focus: (sessionKey: string) => void) {
     this.button = button;

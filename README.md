@@ -1,5 +1,7 @@
 # Modelopia
 
+<p align="center"><img src="assets/brand/logo.png" alt="Modelopia" width="600" /></p>
+
 A tiny 3D world of floating islands where your AI coding agents live while they work.
 
 Every coding session gets its own island, named after its project. The agent running it walks
