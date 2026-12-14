@@ -59,6 +59,13 @@ npm run build
 npm start
 ```
 
+Click an island or a character to follow it and see what that agent did since the page opened.
+Keys: `1`–`9` follow a session, `R` or `Esc` shows everything, `M` mutes alerts. The gear in the
+top-left panel holds the settings (sky, latitude, quality, chime volume, labels, motion).
+
+Add `?compact=1` to the address for a small window, a picture-in-picture or an editor side panel:
+only the world, the status badge and the usage chips remain.
+
 ### What `npm run hooks install` changes
 
 It edits your user-level CLI configs, keeping a `.modelopia.bak` copy of each file the first time:

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // Sky bodies and clouds float far from the islands, and the fire makes its own light.
-const UNSHADOWED = new Set(['cloud', 'sun', 'moon', 'flame']);
+const UNSHADOWED = new Set(['cloud', 'cloud_long', 'cloud_tall', 'cloud_small', 'cloud_wide', 'sun', 'moon', 'flame']);
 // Ground scatter is too low for its shadow to show, and an island base has nothing below to darken:
 // they still receive shadows, but skipping them roughly halves the shadow pass.
 const NO_CAST = new Set(['flowers', 'rock', 'bush', 'stump', 'sprout', 'pumpkin', 'cairn', 'crystal', 'pond']);
