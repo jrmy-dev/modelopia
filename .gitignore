@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.log
+
+# Blender backups and preview renders from build_assets.py --preview
+*.blend1
+assets/preview/
+
+# Local editor and agent settings
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
