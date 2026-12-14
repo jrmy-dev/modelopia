@@ -1,0 +1,236 @@
+import * as THREE from 'three';
+import type { Assets } from './assets.ts';
+
+interface Look {
+  top: string;
+  middle: string;
+  bottom: string;
+  /** Colour and strength of the main light (sun by day, moon by night). */
+  light: string;
+  lightPower: number;
+  ambientPower: number;
+  stars: number;
+}
+
+const NIGHT: Look = { top: '#0b1030', middle: '#1a2352', bottom: '#2c3a73', light: '#9db4ff', lightPower: 0.55, ambientPower: 0.5, stars: 1 };
+const DAY: Look = { top: '#8ecbff', middle: '#cfeaff', bottom: '#fff3dc', light: '#fff1d6', lightPower: 2.2, ambientPower: 1.5, stars: 0 };
+const DAWN: Look = { top: '#6f86c9', middle: '#f4b8a0', bottom: '#ffd9a8', light: '#ffc79a', lightPower: 1.4, ambientPower: 1.0, stars: 0.15 };
+const DUSK: Look = { top: '#3f4f9a', middle: '#e58f86', bottom: '#ffb37a', light: '#ff9d6e', lightPower: 1.3, ambientPower: 0.95, stars: 0.2 };
+
+/** Hours of twilight on each side of sunrise and sunset. */
+const TWILIGHT_HOURS = 1.2;
+const FULL_DAY_AFTER_HOURS = 1.5;
+
+// Without a location, the sun's course is computed for mid-latitude Europe; `?lat=` overrides it.
+const DEFAULT_LATITUDE = 46;
+const AXIAL_TILT = 23.44;
+const SYNODIC_MONTH_DAYS = 29.530588853;
+const KNOWN_NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
+
+// The islands float in an endless sky seen from above, so "the back of the world" is a far wall
+// behind them, in the direction the default view looks, and the sun's arc is drawn on that wall.
+const WALL_CENTRE = new THREE.Vector3(-121, 0, -159);
+const WALL_ALONG = new THREE.Vector3(0.79, 0, -0.61);
+const ARC_HALF_WIDTH = 115;
+const HORIZON_Y = -185;
+const ARC_HEIGHT = 140;
+const STAR_COUNT = 700;
+const STAR_RADIUS = 330;
+
+const from = new THREE.Color();
+const to = new THREE.Color();
+
+function mix(a: string, b: string, k: number): string {
+  return `#${from.set(a).lerp(to.set(b), k).getHexString()}`;
+}
+
+function parameter(name: string): number | undefined {
+  const raw = new URLSearchParams(location.search).get(name);
+  const value = raw === null ? NaN : Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** A soft glow behind the sun and moon, so they melt into the sky instead of sitting on it. */
+function haloSprite(color: string): THREE.Sprite {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, color);
+  gradient.addColorStop(0.35, `${color}88`);
+  gradient.addColorStop(1, `${color}00`);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  const material = new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(canvas),
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    opacity: 0.75,
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.setScalar(6.5);
+  return sprite;
+}
+
+export interface SunTimes {
+  sunrise: number;
+  sunset: number;
+  /** Midday height of the sun, 0 (on the horizon) to 1 (overhead). */
+  peak: number;
+}
+
+/** Sunrise and sunset in local clock hours for a date and latitude (standard solar declination formula). */
+export function sunTimes(date: Date, latitude: number): SunTimes {
+  const dayOfYear = Math.floor((date.getTime() - new Date(date.getFullYear(), 0, 0).getTime()) / 86_400_000);
+  const declination = AXIAL_TILT * Math.sin(((2 * Math.PI) / 365) * (284 + dayOfYear));
+  const rad = Math.PI / 180;
+  const cosHourAngle = THREE.MathUtils.clamp(-Math.tan(latitude * rad) * Math.tan(declination * rad), -1, 1);
+  const halfDay = Math.acos(cosHourAngle) / rad / 15;
+
+  // Clocks run ahead of the sun: about half an hour in most zones, one more in summer time.
+  const january = new Date(date.getFullYear(), 0, 1).getTimezoneOffset();
+  const summerTime = date.getTimezoneOffset() < january ? 1 : 0;
+  const solarNoon = 12.5 + summerTime;
+  return {
+    sunrise: solarNoon - halfDay,
+    sunset: solarNoon + halfDay,
+    peak: Math.max(0, Math.sin((90 - Math.abs(latitude - declination)) * rad)),
+  };
+}
+
+/** Position on the daily course: 0 at rising, π at setting, then on below the horizon until 2π. */
+function courseAngle(hour: number, times: SunTimes): number {
+  const day = times.sunset - times.sunrise;
+  const sinceRise = (((hour - times.sunrise) % 24) + 24) % 24;
+  if (sinceRise <= day) return (sinceRise / day) * Math.PI;
+  return Math.PI + ((sinceRise - day) / (24 - day)) * Math.PI;
+}
+
+/** 0 at new moon, 0.5 at full moon. */
+export function moonPhase(date: Date): number {
+  const days = (date.getTime() - KNOWN_NEW_MOON) / 86_400_000;
+  return (((days % SYNODIC_MONTH_DAYS) + SYNODIC_MONTH_DAYS) % SYNODIC_MONTH_DAYS) / SYNODIC_MONTH_DAYS;
+}
+
+function skyLook(hour: number, times: SunTimes): Look {
+  const stops: [number, Look][] = [
+    [times.sunrise - TWILIGHT_HOURS, NIGHT],
+    [times.sunrise, DAWN],
+    [times.sunrise + FULL_DAY_AFTER_HOURS, DAY],
+    [times.sunset - FULL_DAY_AFTER_HOURS, DAY],
+    [times.sunset, DUSK],
+    [times.sunset + TWILIGHT_HOURS, NIGHT],
+  ];
+  if (hour <= stops[0]![0] || hour >= stops.at(-1)![0]) return NIGHT;
+  const next = stops.findIndex(([at]) => at > hour);
+  const [startHour, a] = stops[next - 1]!;
+  const [endHour, b] = stops[next]!;
+  const k = (hour - startHour) / (endHour - startHour);
+  const blend = (x: number, y: number) => x + (y - x) * k;
+  return {
+    top: mix(a.top, b.top, k),
+    middle: mix(a.middle, b.middle, k),
+    bottom: mix(a.bottom, b.bottom, k),
+    light: mix(a.light, b.light, k),
+    lightPower: blend(a.lightPower, b.lightPower),
+    ambientPower: blend(a.ambientPower, b.ambientPower),
+    stars: blend(a.stars, b.stars),
+  };
+}
+
+/**
+ * The sky follows the computer's clock: the sun rises and sets at the hours of the current date,
+ * the moon trails it by its phase, and both sit in the world behind the islands like the clouds.
+ * `?hour=21.5` freezes the time of day to preview it.
+ */
+export class Sky {
+  private scene: THREE.Scene;
+  private sun: THREE.Object3D;
+  private moon: THREE.Object3D;
+  private stars: THREE.Points;
+  private mainLight: THREE.DirectionalLight;
+  private ambient: THREE.HemisphereLight;
+  private sinceUpdate = Infinity;
+
+  constructor(scene: THREE.Scene, assets: Assets, mainLight: THREE.DirectionalLight, ambient: THREE.HemisphereLight) {
+    this.scene = scene;
+    this.mainLight = mainLight;
+    this.ambient = ambient;
+
+    this.sun = this.celestial(assets.clone('sun'), 11, '#ffe9a8');
+    this.moon = this.celestial(assets.clone('moon'), 9, '#cfd8ff');
+
+    // Stars all around, below included: the view looks down into the sky as much as up.
+    const positions = new Float32Array(STAR_COUNT * 3);
+    const direction = new THREE.Vector3();
+    for (let i = 0; i < STAR_COUNT; i++) {
+      direction.randomDirection().multiplyScalar(STAR_RADIUS);
+      positions.set([direction.x, direction.y, direction.z], i * 3);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.stars = new THREE.Points(
+      geometry,
+      new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false }),
+    );
+    scene.add(this.stars);
+  }
+
+  private celestial(model: THREE.Object3D, scale: number, glow: string): THREE.Object3D {
+    model.scale.setScalar(scale);
+    model.traverse((node) => {
+      // Distance fog would wash the sun and moon out completely.
+      if (node instanceof THREE.Mesh) {
+        const material = (node.material as THREE.MeshStandardMaterial).clone();
+        material.fog = false;
+        node.material = material;
+      }
+    });
+    model.add(haloSprite(glow));
+    // The models face +Z; turn that face back toward the islands, away from the far wall.
+    model.rotation.y = Math.atan2(-WALL_CENTRE.x, -WALL_CENTRE.z);
+    this.scene.add(model);
+    return model;
+  }
+
+  update(dt: number): void {
+    this.sinceUpdate += dt;
+    if (this.sinceUpdate < 5) return;
+    this.sinceUpdate = 0;
+
+    const now = new Date();
+    const clock = parameter('hour') ?? now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
+    const hour = ((clock % 24) + 24) % 24;
+    const times = sunTimes(now, parameter('lat') ?? DEFAULT_LATITUDE);
+    const look = skyLook(hour, times);
+
+    document.body.style.background = `linear-gradient(${look.top} 0%, ${look.middle} 55%, ${look.bottom} 100%)`;
+    (this.scene.fog as THREE.Fog).color.set(look.middle);
+    this.mainLight.color.set(look.light);
+    this.mainLight.intensity = look.lightPower;
+    this.ambient.intensity = look.ambientPower;
+    (this.stars.material as THREE.PointsMaterial).opacity = look.stars;
+
+    const sunAngle = courseAngle(hour, times);
+    // The moon crosses the same sky later than the sun, by a full day over one lunar month.
+    const moonAngle = courseAngle(hour - moonPhase(now) * 24, times);
+    this.place(this.sun, sunAngle, times.peak);
+    this.place(this.moon, moonAngle, times.peak);
+
+    const lightAngle = Math.sin(sunAngle) > 0 ? sunAngle : moonAngle;
+    this.mainLight.position.set(-Math.cos(lightAngle) * 14, Math.abs(Math.sin(lightAngle)) * 14 + 4, 8);
+  }
+
+  private place(body: THREE.Object3D, angle: number, peak: number): void {
+    const height = Math.sin(angle);
+    // A low winter sun draws a flatter arc than a summer one.
+    const arc = ARC_HEIGHT * (0.55 + 0.45 * peak);
+    body.position
+      .copy(WALL_CENTRE)
+      .addScaledVector(WALL_ALONG, -Math.cos(angle) * ARC_HALF_WIDTH)
+      .setY(HORIZON_Y + height * arc);
+    body.visible = height > -0.05;
+  }
+}

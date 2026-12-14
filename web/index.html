@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Modelopia</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: linear-gradient(#8ecbff 0%, #cfeaff 55%, #fff3dc 100%);
+        font-family: system-ui, 'Segoe UI', sans-serif;
+        color: #2b3440;
+      }
+      canvas {
+        display: block;
+      }
+      #hud {
+        position: fixed;
+        top: 14px;
+        left: 14px;
+        width: 215px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        background: rgb(255 255 255 / 0.78);
+        backdrop-filter: blur(8px);
+        box-shadow: 0 6px 20px rgb(40 70 110 / 0.15);
+        font-size: 13px;
+      }
+      #hud header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      #hud h1 {
+        flex: 1;
+        margin: 0;
+        font-size: 16px;
+      }
+      #status {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #f2b84b;
+      }
+      #status.live {
+        background: #5fd08a;
+      }
+      #sessions {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
+      #sessions li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 0;
+        border-top: 1px solid rgb(0 0 0 / 0.07);
+      }
+      .logo {
+        flex: none;
+        width: 15px;
+        height: 15px;
+      }
+      .meta {
+        min-width: 0;
+        flex: 1;
+      }
+      .meta b,
+      .meta span {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .meta span {
+        font-size: 11px;
+        opacity: 0.7;
+      }
+      .alert {
+        flex: none;
+        display: flex;
+        padding: 3px;
+        border-radius: 7px;
+        background: #ffcf4a;
+      }
+      #empty {
+        margin: 8px 0 0;
+        font-size: 12px;
+        opacity: 0.75;
+      }
+      .icon {
+        flex: none;
+        width: 22px;
+        height: 22px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: rgb(0 0 0 / 0.07);
+        color: inherit;
+        font-size: 11px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .icon:disabled {
+        opacity: 0.3;
+        cursor: default;
+      }
+      #usage {
+        position: fixed;
+        bottom: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 6px;
+        max-width: calc(100% - 28px);
+        padding: 6px;
+        border-radius: 14px;
+        background: rgb(255 255 255 / 0.78);
+        backdrop-filter: blur(8px);
+        box-shadow: 0 6px 20px rgb(40 70 110 / 0.15);
+        font-size: 12px;
+      }
+      #usage[hidden] {
+        display: none;
+      }
+      .chip {
+        position: relative;
+        min-width: 92px;
+        padding: 5px 9px 6px;
+        border-radius: 9px;
+        background: rgb(255 255 255 / 0.6);
+        cursor: pointer;
+      }
+      .chip.gear {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+      }
+      .chip-head {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+      }
+      .chip-head .logo {
+        width: 13px;
+        height: 13px;
+      }
+      .chip-name {
+        flex: 1;
+      }
+      .track {
+        display: block;
+        height: 3px;
+        margin-top: 3px;
+        border-radius: 2px;
+        background: rgb(0 0 0 / 0.1);
+        overflow: hidden;
+      }
+      .track b {
+        display: block;
+        height: 100%;
+      }
+      .popover {
+        display: none;
+        position: absolute;
+        bottom: calc(100% + 10px);
+        left: 50%;
+        transform: translateX(-50%);
+        width: 190px;
+        padding: 9px 11px;
+        border-radius: 12px;
+        background: rgb(255 255 255 / 0.95);
+        box-shadow: 0 6px 20px rgb(40 70 110 / 0.2);
+        cursor: default;
+      }
+      .chip:hover > .popover:not(.settings),
+      .chip.pinned > .popover {
+        display: block;
+      }
+      /* The last chips sit near the right edge: their popovers open leftwards to stay on screen. */
+      .chip.gear > .popover {
+        left: auto;
+        right: 0;
+        transform: none;
+        width: 230px;
+      }
+      .popover-title {
+        display: block;
+        margin-bottom: 4px;
+      }
+      .line {
+        display: block;
+        margin-top: 4px;
+        font-size: 11px;
+        opacity: 0.8;
+      }
+      .popover .track {
+        height: 5px;
+      }
+      .setting {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-top: 5px;
+      }
+      .setting span {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      @media (max-width: 860px) {
+        .chip {
+          min-width: 70px;
+          padding: 4px 6px 5px;
+        }
+        #usage {
+          font-size: 11px;
+          gap: 4px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="hud">
+      <header>
+        <h1>Modelopia</h1>
+        <span id="status" title="Connecting…"></span>
+        <button id="alerts" class="icon" type="button"></button>
+        <button id="recenter" class="icon" type="button" title="Recenter the view"></button>
+      </header>
+      <ul id="sessions"></ul>
+      <p id="empty">No agents yet. Start a session, or run <code>npm run simulate</code>.</p>
+    </div>
+    <div id="usage" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
