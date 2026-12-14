@@ -3,6 +3,14 @@ import { categorize } from './adapters.ts';
 
 // Antigravity has no session-end hook and any CLI can crash, so silent agents are dropped.
 export const STALE_AFTER_MS = 30 * 60 * 1000;
+// Hook timestamps are taken by the server, a CLI's own records by the CLI: allow some drift.
+const SETTLE_SLACK_MS = 2_000;
+
+export interface CliStop {
+  kind: 'turn.end' | 'session.end';
+  /** When the CLI stopped, in epoch milliseconds. */
+  at: number;
+}
 
 export class Engine {
   private agents = new Map<string, AgentState>();
@@ -105,6 +113,27 @@ export class Engine {
       if (a.pid !== undefined && !isAlive(a.pid)) dead.add(a.sessionKey);
     }
     return dead.size ? this.removeWhere((a) => dead.has(a.sessionKey)) : [];
+  }
+
+  /**
+   * Ends the turns and sessions a CLI stopped without telling: `stopOf` reads, from the CLI's own
+   * records, how and when a session last stopped.
+   */
+  settle(provider: ProviderId, stopOf: (sessionId: string) => CliStop | undefined, now: number): ServerMessage[] {
+    const out: ServerMessage[] = [];
+    for (const a of [...this.agents.values()]) {
+      if (a.provider !== provider || a.parentId || a.activity === 'idle') continue;
+      const sessionId = a.id.slice(provider.length + 1);
+      const stop = stopOf(sessionId);
+      // A stop older than the last hook belongs to an earlier turn.
+      if (!stop || !(stop.at >= a.updatedAt - SETTLE_SLACK_MS)) continue;
+      if (stop.kind === 'turn.end') {
+        // A cancelled run takes its sub-agents down with it.
+        out.push(...this.removeWhere((s) => s.parentId === a.id));
+      }
+      out.push(...this.apply({ provider, sessionId, kind: stop.kind }, now));
+    }
+    return out;
   }
 
   private ensure(

@@ -14,7 +14,11 @@ const tinted = (svg: string, color: string) =>
 // A ChatGPT plan is shown under OpenAI's mark, the one people recognise.
 const codex = tinted(openaiMark, PROVIDER_COLORS.codex);
 const copilot = tinted(copilotMark, PROVIDER_COLORS.copilot);
-const opencode = tinted(opencodeMark, PROVIDER_COLORS.opencode);
+// OpenCode's mark is a hollow frame that reads as an empty box at chip size: its inside is shaded.
+const opencode = tinted(
+  opencodeMark.replace('</svg>', '<path d="M8 6h8v12H8z" fill-opacity="0.45"/></svg>'),
+  PROVIDER_COLORS.opencode,
+);
 
 // The providers' own marks, from the MIT-licensed lobe-icons set; they remain their owners' trademarks.
 const CLI_LOGOS: Record<ProviderId, string> = { claude: claudeCode, codex: codexCli, antigravity, copilot, opencode };
