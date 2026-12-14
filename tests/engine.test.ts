@@ -73,6 +73,23 @@ test('copilot camelCase hooks drive a session without letting sub-agents end its
   assert.deepEqual(feed(engine, 'copilot', 'sessionEnd', { session_id: 'c1' }), [{ type: 'remove', id: 'copilot:c1' }]);
 });
 
+test('settle idles a cancelled run and ends a shut-down session, but not for an older stop', () => {
+  const engine = new Engine();
+  feed(engine, 'copilot', 'userPromptSubmitted', { session_id: 'c1' }, 10_000);
+  feed(engine, 'copilot', 'subagentStart', { session_id: 'c1', agent_id: 'a1' }, 10_000);
+
+  assert.deepEqual(engine.settle('copilot', () => ({ kind: 'turn.end', at: 1_000 }), 19_000), []);
+  engine.settle('copilot', (id) => (id === 'c1' ? { kind: 'turn.end', at: 12_000 } : undefined), 19_000);
+  assert.deepEqual(
+    engine.snapshot().map((a) => [a.id, a.activity]),
+    [['copilot:c1', 'idle']],
+  );
+
+  feed(engine, 'copilot', 'userPromptSubmitted', { session_id: 'c1' }, 20_000);
+  const removed = engine.settle('copilot', () => ({ kind: 'session.end', at: 21_000 }), 22_000);
+  assert.deepEqual(removed, [{ type: 'remove', id: 'copilot:c1' }]);
+});
+
 test('sub-agents share the session island and leave on stop', () => {
   const engine = new Engine();
   feed(engine, 'codex', 'SubagentStart', { session_id: 's1', agent_id: 'a1', agent_type: 'explorer' });

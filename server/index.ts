@@ -8,6 +8,7 @@ import type { WebSocket } from 'ws';
 import { DEFAULT_PORT } from '../shared/protocol.ts';
 import type { ServerMessage } from '../shared/protocol.ts';
 import { isProvider, normalize } from './adapters.ts';
+import { copilotStop } from './copilot.ts';
 import { Engine } from './engine.ts';
 import { UsageTracker } from './usage.ts';
 
@@ -170,7 +171,7 @@ function isAlive(pid: number): boolean {
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
-setInterval(() => broadcast(engine.reap(isAlive)), 5_000);
+setInterval(() => broadcast([...engine.reap(isAlive), ...engine.settle('copilot', copilotStop, Date.now())]), 5_000);
 usage.start();
 // Regular resends keep each entry's age current on screen, and roll windows over at their reset time.
 setInterval(() => broadcast([{ type: 'usage', usage: usage.list() }]), 60_000);
