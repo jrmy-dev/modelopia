@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead. Screenshots help, but hide session titles and quotas.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `npm run dev`
+        2. Start a Claude Code session
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: cli
+    attributes:
+      label: CLI involved
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - Antigravity
+        - Copilot
+        - None / not sure
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: Windows 11, Node 24.1, Chrome 140
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server output
+      description: Relevant lines from the terminal running the server, if any.
+      render: text
