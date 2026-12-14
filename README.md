@@ -115,3 +115,7 @@ Rebuild the models after changing `assets/build_assets.py`:
 blender --background --python assets/build_assets.py            # writes web/public/models.glb
 blender --background --python assets/build_assets.py -- --preview  # also renders assets/preview/
 ```
+
+## License
+
+[MIT](LICENSE)

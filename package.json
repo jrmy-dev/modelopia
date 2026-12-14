@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "A tiny 3D world of floating islands where your AI coding agents live while they work.",
+  "license": "MIT",
   "engines": {
     "node": ">=24"
   },
