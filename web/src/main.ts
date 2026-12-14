@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { AgentState, ServerMessage } from '../../shared/protocol.ts';
 import { Alerts } from './alerts.ts';
 import { Assets } from './assets.ts';
 import { UsageHub } from './hub.ts';
 import { ICONS } from './icons.ts';
-import { Island, islandHome } from './island.ts';
+import { Island, islandHome, setFireGlow } from './island.ts';
 import { cliLogo } from './logos.ts';
 import { PROVIDER_COLORS, PROVIDER_NAMES, shortModel } from './look.ts';
 import { Sky } from './sky.ts';
@@ -13,15 +14,25 @@ import { createUsageDock } from './usage.ts';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// Neutral rather than AgX: it keeps the CLI colours of flags and bodies recognisable.
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfeaff, 60, 160);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+pmrem.dispose();
 const ambient = new THREE.HemisphereLight(0xffffff, 0x9fb7c9, 1.5);
 scene.add(ambient);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
-sun.position.set(8, 14, 6);
-scene.add(sun);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 800);
 camera.position.set(13, 11, 17);
@@ -216,6 +227,52 @@ function frameIslands(dt: number): void {
   camera.position.lerp(desiredCamera, ease);
 }
 
+const SHADOW_DISTANCE = 80;
+const lightDirection = new THREE.Vector3(0.5, 1, 0.4).normalize();
+const lightBasis = new THREE.Matrix4();
+const lightAxes = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const;
+const shadowCentre = new THREE.Vector3();
+let shadowPlaced = false;
+const ORIGIN = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+/**
+ * The sun's shadow box covers the whole archipelago, whatever the camera looks at. Its centre is
+ * snapped to whole shadow texels across the light, so shadow edges do not shimmer as islands bob.
+ */
+function fitShadow(dt: number): void {
+  // Eased, so the handover from sun to moon swings the shadows round instead of popping them.
+  lightDirection.lerp(sky.lightDirection, shadowPlaced ? Math.min(1, dt * 0.5) : 1).normalize();
+  shadowPlaced = true;
+
+  const groups = [...islands.values()].map((island) => island.group);
+  if (hub.group.visible) groups.push(hub.group);
+  shadowCentre.set(0, 0, 0);
+  for (const group of groups) shadowCentre.add(group.position);
+  if (groups.length > 0) shadowCentre.divideScalar(groups.length);
+  let radius = 10;
+  for (const group of groups) radius = Math.max(radius, group.position.distanceTo(shadowCentre) + 8);
+  // Whole steps, so the box (and texel size) does not change every frame.
+  radius = Math.ceil(radius / 4) * 4;
+
+  const box = sun.shadow.camera;
+  if (box.right !== radius) {
+    box.left = box.bottom = -radius;
+    box.right = box.top = radius;
+    box.near = 1;
+    box.far = SHADOW_DISTANCE * 2;
+    box.updateProjectionMatrix();
+  }
+  const texel = (2 * radius) / sun.shadow.mapSize.x;
+  lightBasis.lookAt(lightDirection, ORIGIN, UP).extractBasis(...lightAxes);
+  for (const axis of [lightAxes[0], lightAxes[1]]) {
+    const along = shadowCentre.dot(axis);
+    shadowCentre.addScaledVector(axis, Math.round(along / texel) * texel - along);
+  }
+  sun.target.position.copy(shadowCentre);
+  sun.position.copy(shadowCentre).addScaledVector(lightDirection, SHADOW_DISTANCE);
+}
+
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
@@ -230,12 +287,14 @@ renderer.setAnimationLoop(() => {
   }
   hub.update(dt, t);
   sky.update(dt);
+  setFireGlow(sky.night);
   for (const cloud of clouds) {
     cloud.position.x += dt * 0.6;
     if (cloud.position.x > 80) cloud.position.x = -80;
   }
 
   frameIslands(dt);
+  fitShadow(dt);
   controls.update();
   renderer.render(scene, camera);
 });

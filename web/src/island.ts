@@ -9,6 +9,32 @@ import { Scenery } from './scenery.ts';
 
 type Station = 'library' | 'workshop' | 'console' | 'observatory';
 
+// The campfire's light is faked with additive glows (a halo and a pool on the ground) rather than
+// a real light per island, which would recompile every material each time an island comes or goes.
+const glowTexture = (() => {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, 'rgb(255 255 255 / 1)');
+  gradient.addColorStop(0.4, 'rgb(255 255 255 / 0.35)');
+  gradient.addColorStop(1, 'rgb(255 255 255 / 0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+})();
+const glow = { map: glowTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false };
+const haloMaterial = new THREE.SpriteMaterial({ ...glow, color: 0xffa04d });
+const poolMaterial = new THREE.MeshBasicMaterial({ ...glow, color: 0xff8a3d });
+const poolGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+/** The fire glow barely shows in daylight and lights up the island at night. */
+export function setFireGlow(night: number): void {
+  haloMaterial.opacity = 0.15 + night * 0.55;
+  poolMaterial.opacity = 0.03 + night * 0.55;
+}
+
 const STATIONS: Record<Station, { at: [number, number]; yaw: number }> = {
   library: { at: [0, -3.4], yaw: 0 },
   workshop: { at: [3.4, 0], yaw: -Math.PI / 2 },
@@ -194,6 +220,8 @@ export class Island {
   private seed: number;
   private scenery: Scenery;
   private flame: THREE.Object3D;
+  private halo = new THREE.Sprite(haloMaterial);
+  private pool = new THREE.Mesh(poolGeometry, poolMaterial);
   private flameBoost = 0;
   private model: string | undefined;
   private characters = new Map<string, Character>();
@@ -229,6 +257,9 @@ export class Island {
     }
     this.flame = assets.clone('flame');
     this.group.add(assets.clone('campfire'), this.flame);
+    this.halo.position.y = 0.6;
+    this.pool.position.y = 0.04;
+    this.group.add(this.halo, this.pool);
 
     this.group.position.copy(home);
     this.group.scale.setScalar(0.001);
@@ -344,6 +375,8 @@ export class Island {
     const size = 1 + team * 0.016 + this.flameBoost;
     const flicker = 1 + Math.sin(t * 11 + this.seed * 10) * 0.12 + Math.sin(t * 17) * 0.06;
     this.flame.scale.set(size, size * flicker, size);
+    this.halo.scale.setScalar(2.2 * size * flicker);
+    this.pool.scale.setScalar(5.5 * Math.sqrt(size) * (0.94 + 0.06 * flicker));
   }
 
   /** Seats depend on who is actually present, so gaps close as soon as someone leaves. */

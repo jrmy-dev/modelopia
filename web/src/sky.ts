@@ -9,13 +9,19 @@ interface Look {
   light: string;
   lightPower: number;
   ambientPower: number;
+  /** Ambient light from above and the bounce from below, tinted like the sky around the islands. */
+  skyBounce: string;
+  groundBounce: string;
   stars: number;
 }
 
-const NIGHT: Look = { top: '#0b1030', middle: '#1a2352', bottom: '#2c3a73', light: '#9db4ff', lightPower: 0.55, ambientPower: 0.5, stars: 1 };
-const DAY: Look = { top: '#8ecbff', middle: '#cfeaff', bottom: '#fff3dc', light: '#fff1d6', lightPower: 2.2, ambientPower: 1.5, stars: 0 };
-const DAWN: Look = { top: '#6f86c9', middle: '#f4b8a0', bottom: '#ffd9a8', light: '#ffc79a', lightPower: 1.4, ambientPower: 1.0, stars: 0.15 };
-const DUSK: Look = { top: '#3f4f9a', middle: '#e58f86', bottom: '#ffb37a', light: '#ff9d6e', lightPower: 1.3, ambientPower: 0.95, stars: 0.2 };
+const NIGHT: Look = { top: '#0b1030', middle: '#1a2352', bottom: '#2c3a73', light: '#9db4ff', lightPower: 0.55, ambientPower: 0.5, skyBounce: '#8fa3ff', groundBounce: '#2a3466', stars: 1 };
+const DAY: Look = { top: '#8ecbff', middle: '#cfeaff', bottom: '#fff3dc', light: '#fff1d6', lightPower: 2.4, ambientPower: 1.15, skyBounce: '#f4faff', groundBounce: '#b7a98f', stars: 0 };
+const DAWN: Look = { top: '#6f86c9', middle: '#f4b8a0', bottom: '#ffd9a8', light: '#ffc79a', lightPower: 1.4, ambientPower: 1.0, skyBounce: '#c9c4f0', groundBounce: '#d99a7a', stars: 0.15 };
+const DUSK: Look = { top: '#3f4f9a', middle: '#e58f86', bottom: '#ffb37a', light: '#ff9d6e', lightPower: 1.3, ambientPower: 0.95, skyBounce: '#a9a3e6', groundBounce: '#d9825f', stars: 0.2 };
+
+/** Strength of the image-based light (soft reflections) at full day; it fades with the night. */
+const ENVIRONMENT_POWER = 0.35;
 
 /** Hours of twilight on each side of sunrise and sunset. */
 const TWILIGHT_HOURS = 1.2;
@@ -136,6 +142,8 @@ function skyLook(hour: number, times: SunTimes): Look {
     light: mix(a.light, b.light, k),
     lightPower: blend(a.lightPower, b.lightPower),
     ambientPower: blend(a.ambientPower, b.ambientPower),
+    skyBounce: mix(a.skyBounce, b.skyBounce, k),
+    groundBounce: mix(a.groundBounce, b.groundBounce, k),
     stars: blend(a.stars, b.stars),
   };
 }
@@ -146,6 +154,10 @@ function skyLook(hour: number, times: SunTimes): Look {
  * `?hour=21.5` freezes the time of day to preview it.
  */
 export class Sky {
+  /** Where the main light comes from (sun by day, moon by night); the caller places the light itself. */
+  readonly lightDirection = new THREE.Vector3(0.5, 1, 0.4).normalize();
+  /** 0 in full day, 1 at night. */
+  night = 0;
   private scene: THREE.Scene;
   private sun: THREE.Object3D;
   private moon: THREE.Object3D;
@@ -211,6 +223,10 @@ export class Sky {
     this.mainLight.color.set(look.light);
     this.mainLight.intensity = look.lightPower;
     this.ambient.intensity = look.ambientPower;
+    this.ambient.color.set(look.skyBounce);
+    this.ambient.groundColor.set(look.groundBounce);
+    this.night = look.stars;
+    this.scene.environmentIntensity = ENVIRONMENT_POWER * (1 - 0.7 * look.stars);
     (this.stars.material as THREE.PointsMaterial).opacity = look.stars;
 
     const sunAngle = courseAngle(hour, times);
@@ -220,7 +236,8 @@ export class Sky {
     this.place(this.moon, moonAngle, times.peak);
 
     const lightAngle = Math.sin(sunAngle) > 0 ? sunAngle : moonAngle;
-    this.mainLight.position.set(-Math.cos(lightAngle) * 14, Math.abs(Math.sin(lightAngle)) * 14 + 4, 8);
+    // Slanted across the view rather than from behind the camera, so shadows show beside things.
+    this.lightDirection.set(-Math.cos(lightAngle) * 14, Math.abs(Math.sin(lightAngle)) * 10 + 6, -3).normalize();
   }
 
   private place(body: THREE.Object3D, angle: number, peak: number): void {

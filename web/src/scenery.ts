@@ -105,6 +105,34 @@ function palette(biome: Biome): Record<string, string> {
   };
 }
 
+// Which biome each project on screen holds, and how many of its islands are up. A project keeps
+// its own biome unless another project on screen already has it, so neighbours look different.
+const claims = new Map<string, { biome: Biome; islands: number }>();
+
+function claimBiome(project: string, first: number): Biome {
+  const claim = claims.get(project);
+  if (claim) {
+    claim.islands++;
+    return claim.biome;
+  }
+  const taken = new Set([...claims.values()].map((other) => other.biome));
+  let biome = BIOMES[first]!;
+  for (let step = 0; step < BIOMES.length; step++) {
+    const candidate = BIOMES[(first + step) % BIOMES.length]!;
+    if (!taken.has(candidate)) {
+      biome = candidate;
+      break;
+    }
+  }
+  claims.set(project, { biome, islands: 1 });
+  return biome;
+}
+
+function releaseBiome(project: string): void {
+  const claim = claims.get(project);
+  if (claim && --claim.islands === 0) claims.delete(project);
+}
+
 // One recoloured material per biome and role, shared by every island of that biome.
 const dyed = new Map<string, THREE.Material>();
 
@@ -127,9 +155,10 @@ export function dye(object: THREE.Object3D, colors: Record<string, string>, cach
 }
 
 /**
- * Everything that makes one island unlike its neighbours. The project name decides the biome, the
- * rock underneath, the plants and the landmark, so a project is recognisable from one session to the
- * next; the session itself only adds its own orientation, size and loose details.
+ * Everything that makes one island unlike its neighbours. The project name decides the biome (unless
+ * another project on screen already has it), the rock underneath, the plants and the landmark, so a
+ * project is recognisable from one session to the next; the session itself only adds its own
+ * orientation, size and loose details.
  */
 export class Scenery {
   readonly group = new THREE.Group();
@@ -137,6 +166,7 @@ export class Scenery {
   readonly yaw: number;
   readonly size: number;
 
+  private project: string;
   private particles: THREE.Points;
   private motion: 'fall' | 'float';
   private phases: number[] = [];
@@ -146,7 +176,8 @@ export class Scenery {
     const loose = random(`session:${sessionKey}`);
     const pick = <T>(list: T[], next: () => number): T => list[Math.floor(next() * list.length)]!;
 
-    const biome = pick(BIOMES, fixed);
+    this.project = project;
+    const biome = claimBiome(project, Math.floor(fixed() * BIOMES.length));
     const colors = palette(biome);
     const place = (name: string, radius: number, angle: number, scale: number, turn: number) => {
       const model = assets.clone(name);
@@ -231,6 +262,7 @@ export class Scenery {
   }
 
   dispose(): void {
+    releaseBiome(this.project);
     this.particles.geometry.dispose();
     (this.particles.material as THREE.Material).dispose();
   }
