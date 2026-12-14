@@ -137,7 +137,11 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
     const percent = element('b', '', left.length ? `${left[0]}%` : '–');
     // The number only takes a colour once the level deserves attention.
     if (left.length && left[0]! <= 50) percent.style.color = levelColor(left[0]!);
-    head.append(planLogo(entry.provider, entry.label), element('span', 'chip-name', SHORT_NAMES[entry.id] ?? entry.label), percent);
+    // Antigravity's second quota covers the models it borrows: their marks say which, in less room than words.
+    const borrowed = entry.id === 'antigravity:third-party';
+    head.append(planLogo(entry.provider, entry.label), element('span', 'chip-name', borrowed ? 'Antigravity ·' : (SHORT_NAMES[entry.id] ?? entry.label)));
+    if (borrowed) head.append(planLogo('claude', 'Claude'), planLogo('codex', 'GPT'));
+    head.append(percent);
     node.append(head);
 
     const details = element('div', 'popover');

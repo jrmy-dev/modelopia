@@ -9,6 +9,7 @@ const SLOW_REFRESH_MS = 5 * 60_000;
 const CODEX_REFRESH_MS = 60_000;
 const CODEX_TAIL_BYTES = 128 * 1024;
 const CODEX_RECENT_FILES = 5;
+const CODEX_FALLBACK_LABEL = 'Codex';
 const CLAUDE_REFRESH_MS = 5 * 60_000;
 const STORE_FILE = join(homedir(), '.modelopia', 'usage.json');
 
@@ -46,7 +47,7 @@ export function parseAgyUsage(json: unknown, now: number): UsageEntry[] {
     entries.push({
       id: `antigravity:${gemini ? 'gemini' : 'third-party'}`,
       // The subscription is Antigravity's; the second group is its separate quota for hosted models.
-      label: gemini ? 'Antigravity' : 'Antigravity · other models',
+      label: gemini ? 'Antigravity' : 'Antigravity · other models (Claude, GPT)',
       provider: 'antigravity',
       windows,
       updatedAt: now,
@@ -83,7 +84,7 @@ export function parseCodexRollout(text: string, now: number): UsageEntry | undef
       const windows = window('limit', 100, resetsAt, now);
       const reached = windows[0]?.usedPercent === 100;
       // A blocked turn does not say the plan: keep the name an earlier line gave.
-      const label = entry?.label ?? 'Codex';
+      const label = entry?.label ?? CODEX_FALLBACK_LABEL;
       entry = { id: 'codex', label, provider: 'codex', windows, note: reached ? 'limit reached' : undefined, updatedAt: now };
       continue;
     }
@@ -104,7 +105,7 @@ export function parseCodexRollout(text: string, now: number): UsageEntry | undef
     entry = {
       id: 'codex',
       // Codex runs on a ChatGPT subscription, named after its plan: "plus" → ChatGPT Plus.
-      label: plan ? `ChatGPT ${plan[0]!.toUpperCase()}${plan.slice(1)}` : 'Codex',
+      label: plan ? `ChatGPT ${plan[0]!.toUpperCase()}${plan.slice(1)}` : CODEX_FALLBACK_LABEL,
       provider: 'codex',
       windows,
       note: windows.length ? undefined : 'no limits reported',
@@ -250,7 +251,9 @@ export class UsageTracker {
     // numbers are kept across restarts rather than shown as missing.
     try {
       for (const entry of JSON.parse(readFileSync(STORE_FILE, 'utf8')) as UsageEntry[]) {
-        if (typeof entry?.id === 'string' && Array.isArray(entry.windows)) this.entries.set(entry.id, entry);
+        if (typeof entry?.id !== 'string' || !Array.isArray(entry.windows)) continue;
+        // The plan may have been named after these numbers were stored.
+        this.entries.set(entry.id, entry.id === 'claude' ? { ...entry, label: claudeLabel() } : entry);
       }
     } catch {
       // First run, or an unreadable file: start empty.
@@ -329,13 +332,17 @@ export class UsageTracker {
   }
 
   private async refreshCodex(): Promise<void> {
-    const files = await newestRollouts(join(homedir(), '.codex', 'sessions'), 3);
-    for (const file of files) {
-      const entry = parseCodexRollout(await tail(file), Date.now());
-      if (entry) {
-        this.merge([entry]);
-        return;
+    let entry: UsageEntry | undefined;
+    for (const file of await newestRollouts(join(homedir(), '.codex', 'sessions'), 3)) {
+      const found = parseCodexRollout(await tail(file), Date.now());
+      if (!found) continue;
+      entry ??= found;
+      // Sessions blocked on the limit do not name the plan: an older session still does.
+      if (found.label !== CODEX_FALLBACK_LABEL) {
+        entry = { ...entry, label: found.label };
+        break;
       }
     }
+    if (entry) this.merge([entry]);
   }
 }
