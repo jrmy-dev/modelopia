@@ -1,0 +1,117 @@
+# Modelopia
+
+A tiny 3D world of floating islands where your AI coding agents live while they work.
+
+Every coding session gets its own island, named after its project. The agent running it walks
+between stations as it reads, edits, runs commands or searches the web, and the helpers it spawns
+parachute in to lend a hand. A central islet shows how much of each subscription is left.
+
+Supported CLIs: **Claude Code**, **Codex CLI** and **Antigravity**.
+
+## How it works
+
+```
+CLI hook ──► hooks/hook.mjs ──POST──► server (127.0.0.1:4517) ──WebSocket──► browser (three.js)
+```
+
+- Each CLI calls `hooks/hook.mjs` on its lifecycle events. The relay has no dependencies, never
+  writes to stdout (except the neutral reply Antigravity expects) and gives up after a few hundred
+  milliseconds, so it cannot slow down or break the CLI.
+- The server normalizes those events into agent states and pushes them to every open page.
+- Everything stays on your machine: the server only listens on `127.0.0.1`.
+
+## What you see
+
+| On screen | Meaning |
+| --- | --- |
+| Island and its flag | One session, coloured by the CLI that runs it |
+| Head shape | Who made the model (Claude, GPT, Gemini, other) |
+| Accessory | The model line: wizard hat for Fable, laurel for Opus, beret for Sonnet, sprout for Haiku, crown for GPT, propeller for mini models, ring for Gemini Pro, bolt for Flash… |
+| Library, workshop, console, observatory | Reading, editing, running a shell command, browsing the web |
+| Dots over the head | Thinking |
+| Yellow `!` | The agent is waiting for you |
+| Puff of smoke | A tool call just failed |
+| Small parachuting characters | Sub-agents; they jump into the campfire when done |
+| Jars on the central islet | Remaining plan usage per subscription |
+
+## Requirements
+
+- Node.js 24 or later (the server runs TypeScript directly)
+- Blender, only to rebuild the 3D models
+
+## Getting started
+
+```sh
+npm install
+npm run hooks install   # register the hooks, see below
+npm run dev             # http://127.0.0.1:4517
+```
+
+To try it without any CLI, run `npm run simulate` while the server is up (add `--swarm 50` for a
+large workflow).
+
+For everyday use, build once and run the production server:
+
+```sh
+npm run build
+npm start
+```
+
+### What `npm run hooks install` changes
+
+It edits your user-level CLI configs, keeping a `.modelopia.bak` copy of each file the first time:
+
+- `~/.claude/settings.json`: hooks for Claude Code events, and a status line wrapper (Claude Code
+  only shares plan limits with its status line command). Your own status line keeps running behind
+  it; the previous setting is saved in `~/.modelopia/statusline-previous.json`.
+- `~/.codex/hooks.json`: hooks for Codex CLI events.
+- `~/.gemini/config/hooks.json`: a `modelopia` entry for Antigravity.
+
+Preview with `npm run hooks install -- --dry-run`, check with `npm run hooks status`, and undo
+everything with `npm run hooks uninstall`.
+
+### Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `MODELOPIA_PORT` | `4517` | Port shared by the server, the hooks and the simulator |
+| `MODELOPIA_IGNORE` | `observer-sessions` | Comma-separated project names whose sessions are ignored |
+| `MODELOPIA_CLAUDE_POLL` | on | Set to `off` to stop the Claude usage probe (see below) |
+| `AGY_BIN` | `agy` on the `PATH` | Path to the Antigravity CLI, used to read its quotas |
+
+### Where usage numbers come from
+
+- **Claude**: from the status line wrapper. When no terminal session has reported for five
+  minutes and a Modelopia page is open, the server sends a one-word prompt to Haiku with
+  `claude -p` to read the limits returned with the reply. This uses a small amount of your plan.
+- **Codex**: from the newest session logs in `~/.codex/sessions`.
+- **Antigravity**: from `agy usage --json`.
+- **GitHub Copilot**: from `gh api copilot_internal/user`, if the GitHub CLI is signed in.
+
+The last known numbers are kept in `~/.modelopia/usage.json`.
+
+## Project layout
+
+```
+assets/   Blender script that builds every model into web/public/models.glb
+hooks/    Hook relay and status line called by the CLIs
+scripts/  Hook installer and session simulator
+server/   HTTP + WebSocket server, event normalization, usage tracking
+shared/   Protocol types shared by the server and the page
+web/      three.js client
+tests/    Node test runner suites
+```
+
+## Development
+
+```sh
+npm run typecheck
+npm test
+```
+
+Rebuild the models after changing `assets/build_assets.py`:
+
+```sh
+blender --background --python assets/build_assets.py            # writes web/public/models.glb
+blender --background --python assets/build_assets.py -- --preview  # also renders assets/preview/
+```
