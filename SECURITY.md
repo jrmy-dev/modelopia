@@ -10,8 +10,8 @@ Report it privately through GitHub: open the repository's **Security** tab and c
 
 Modelopia runs locally, so the areas that matter most are:
 
-- The HTTP and WebSocket server, which must only be reachable from `127.0.0.1`.
-- The hook installer (`npm run hooks install`), which edits the configuration files of Claude Code, Codex and Antigravity.
+- The HTTP and WebSocket server, which listens on `127.0.0.1` only. With `MODELOPIA_LAN=on` other devices on the network may open the page, but events and usage must still be accepted from this computer alone.
+- The hook installer (`npm run hooks install`), which edits the configuration files of Claude Code, Codex, Antigravity, GitHub Copilot and OpenCode.
 - The hook relay and usage tracking, which handle data from your CLI sessions.
 
 ## Supported versions

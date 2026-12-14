@@ -16,7 +16,7 @@ function fakeUsage(now: number): UsageEntry[] {
       provider: 'claude',
       windows: [
         { label: '5h', usedPercent: 42, resetsAt: now + 2.4 * HOUR },
-        { label: 'week', usedPercent: 18, resetsAt: now + 96 * HOUR },
+        { label: '7d', usedPercent: 18, resetsAt: now + 96 * HOUR },
       ],
       updatedAt: now,
     },
@@ -26,7 +26,7 @@ function fakeUsage(now: number): UsageEntry[] {
       provider: 'codex',
       windows: [
         { label: '5h', usedPercent: 67, resetsAt: now + 1.1 * HOUR },
-        { label: 'week', usedPercent: 31, resetsAt: now + 120 * HOUR },
+        { label: '7d', usedPercent: 31, resetsAt: now + 120 * HOUR },
       ],
       updatedAt: now,
     },
@@ -34,7 +34,20 @@ function fakeUsage(now: number): UsageEntry[] {
       id: 'antigravity:gemini',
       label: 'Antigravity',
       provider: 'antigravity',
-      windows: [{ label: '5h', usedPercent: 12, resetsAt: now + 3.6 * HOUR }],
+      windows: [
+        { label: '5h', usedPercent: 12, resetsAt: now + 3.6 * HOUR },
+        { label: '7d', usedPercent: 9, resetsAt: now + 140 * HOUR },
+      ],
+      updatedAt: now,
+    },
+    {
+      id: 'antigravity:third-party',
+      label: 'Antigravity · other models (Claude, GPT)',
+      provider: 'antigravity',
+      windows: [
+        { label: '5h', usedPercent: 35, resetsAt: now + 3.6 * HOUR },
+        { label: '7d', usedPercent: 22, resetsAt: now + 140 * HOUR },
+      ],
       updatedAt: now,
     },
     {

@@ -11,7 +11,7 @@ export interface SessionSpec {
   id: string;
   project: string;
   model: string;
-  /** Spawns helpers every other turn (Claude Code and Codex only: Antigravity reports none). */
+  /** Spawns helpers every other turn (every CLI except Antigravity, which reports none). */
   helpers?: boolean;
   /** A Claude Code session that launched this one: it then runs a single turn on that island. */
   host?: string;
@@ -276,7 +276,7 @@ export async function simulateGuests(post: Post): Promise<never> {
   }
 }
 
-/** Everyday sessions across the three CLIs; runs until the process or page goes away. */
+/** Everyday sessions across the supported CLIs; runs until the process or page goes away. */
 export async function simulateSessions(post: Post): Promise<void> {
   const sessions = DEFAULT_SESSIONS.map((spec) => startSession(post, spec).done);
   await Promise.all([...sessions, simulateGuests(post)]);

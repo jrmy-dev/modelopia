@@ -4,7 +4,7 @@ Thanks for your interest. Bug reports, ideas and pull requests are all welcome.
 
 ## Before you start
 
-- For a bug, open an issue with the steps to reproduce it, your OS, your Node version and the CLI involved (Claude Code, Codex, Antigravity…).
+- For a bug, open an issue with the steps to reproduce it, your OS, your Node version and the CLI involved (Claude Code, Codex, Antigravity, Copilot, OpenCode).
 - For a new feature or a large change, open an issue first so we can agree on the approach before you spend time on it.
 - Small fixes (typos, obvious bugs) can go straight to a pull request.
 
@@ -23,12 +23,15 @@ Then, in a second terminal, `npm run simulate` sends scripted events to the runn
 
 ## Checks
 
-Run both before opening a pull request; CI runs them too.
+Run these before opening a pull request; CI runs them too.
 
 ```sh
 npm run typecheck
 npm test
+npm run build
 ```
+
+If you touch `site/` or the demo (`web/src/demo.ts`), also run `npm run build:site`.
 
 Add or update tests in `tests/` when you change how events are parsed or how agent states are derived.
 

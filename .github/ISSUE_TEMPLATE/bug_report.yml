@@ -29,6 +29,7 @@ body:
         - Codex
         - Antigravity
         - Copilot
+        - OpenCode
         - None / not sure
   - type: input
     id: env
