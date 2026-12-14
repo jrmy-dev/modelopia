@@ -1,7 +1,6 @@
 import antigravity from '@lobehub/icons-static-svg/icons/antigravity-color.svg';
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg';
 import claudeCode from '@lobehub/icons-static-svg/icons/claudecode-color.svg';
-import codexCli from '@lobehub/icons-static-svg/icons/codex-color.svg';
 import copilotMark from '@lobehub/icons-static-svg/icons/githubcopilot.svg?raw';
 import openaiMark from '@lobehub/icons-static-svg/icons/openai.svg?raw';
 import opencodeMark from '@lobehub/icons-static-svg/icons/opencode.svg?raw';
@@ -21,7 +20,7 @@ const opencode = tinted(
 );
 
 // The providers' own marks, from the MIT-licensed lobe-icons set; they remain their owners' trademarks.
-const CLI_LOGOS: Record<ProviderId, string> = { claude: claudeCode, codex: codexCli, antigravity, copilot, opencode };
+const CLI_LOGOS: Record<ProviderId, string> = { claude: claudeCode, codex, antigravity, copilot, opencode };
 const PLAN_LOGOS: Record<UsageProvider, string> = { claude, codex, antigravity, copilot, opencode };
 
 function logo(url: string, name: string): HTMLImageElement {
