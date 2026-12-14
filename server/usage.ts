@@ -1,0 +1,323 @@
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, open, readdir, stat, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { UsageEntry, UsageWindow } from '../shared/protocol.ts';
+
+const SLOW_REFRESH_MS = 5 * 60_000;
+const CODEX_REFRESH_MS = 60_000;
+const CODEX_TAIL_BYTES = 128 * 1024;
+const CODEX_RECENT_FILES = 5;
+const CLAUDE_REFRESH_MS = 5 * 60_000;
+const STORE_FILE = join(homedir(), '.modelopia', 'usage.json');
+
+function percent(value: unknown): number | undefined {
+  return typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : undefined;
+}
+
+function window(label: string, usedPercent: number | undefined, resetsAt: number | undefined, now: number): UsageWindow[] {
+  if (usedPercent === undefined) return [];
+  // A window whose reset time has passed is full again, whatever the last report said.
+  if (resetsAt !== undefined && resetsAt < now) return [{ label, usedPercent: 0 }];
+  return [{ label, usedPercent, resetsAt }];
+}
+
+/** `agy usage --json`: one quota group per model family, each with a 5-hour and a weekly bucket. */
+export function parseAgyUsage(json: unknown, now: number): UsageEntry[] {
+  const groups = (json as { command?: { data?: { groups?: unknown[] } } })?.command?.data?.groups;
+  if (!Array.isArray(groups)) return [];
+  const entries: UsageEntry[] = [];
+  for (const raw of groups) {
+    const group = raw as { name?: unknown; buckets?: unknown[] };
+    if (typeof group.name !== 'string' || !Array.isArray(group.buckets)) continue;
+    const bucket = (name: string, label: string) => {
+      const found = group.buckets!.find((b) => (b as { window?: unknown }).window === name) as
+        | { remaining_fraction?: unknown; reset_time?: unknown }
+        | undefined;
+      const remaining = found?.remaining_fraction;
+      if (typeof remaining !== 'number') return [];
+      const resetsAt = typeof found?.reset_time === 'string' ? Date.parse(found.reset_time) : NaN;
+      return window(label, percent((1 - remaining) * 100), Number.isNaN(resetsAt) ? undefined : resetsAt, now);
+    };
+    const windows = [...bucket('5h', '5h'), ...bucket('weekly', '7d')];
+    if (windows.length === 0) continue;
+    const gemini = /gemini/i.test(group.name);
+    entries.push({
+      id: `antigravity:${gemini ? 'gemini' : 'third-party'}`,
+      // The subscription is Antigravity's; the second group is its separate quota for hosted models.
+      label: gemini ? 'Antigravity' : 'Antigravity · other models',
+      provider: 'antigravity',
+      windows,
+      updatedAt: now,
+    });
+  }
+  return entries;
+}
+
+/** "…or try again at Jan 6th, 2027 5:56 PM." → epoch ms in local time. */
+function codexRetryTime(message: string): number | undefined {
+  const text = message.match(/try again at (.+?)\.?$/)?.[1]?.replace(/(\d)(st|nd|rd|th)/, '$1');
+  const time = text ? Date.parse(text) : NaN;
+  return Number.isNaN(time) ? undefined : time;
+}
+
+/**
+ * Codex writes plan limits into the `token_count` events of a session rollout. A plan without
+ * rolling windows (the free one) only reveals its state when a turn fails on the limit.
+ */
+export function parseCodexRollout(text: string, now: number): UsageEntry | undefined {
+  let entry: UsageEntry | undefined;
+  for (const line of text.split('\n')) {
+    if (!line.includes('"rate_limits"') && !line.includes('usage_limit_exceeded')) continue;
+    let payload: Record<string, unknown> | undefined;
+    try {
+      payload = (JSON.parse(line) as { payload?: Record<string, unknown> }).payload;
+    } catch {
+      continue;
+    }
+
+    const error = payload?.error as { message?: unknown; codex_error_info?: unknown } | undefined;
+    if (error?.codex_error_info === 'usage_limit_exceeded') {
+      const resetsAt = typeof error.message === 'string' ? codexRetryTime(error.message) : undefined;
+      const windows = window('limit', 100, resetsAt, now);
+      const reached = windows[0]?.usedPercent === 100;
+      entry = { id: 'codex', label: 'Codex', provider: 'codex', windows, note: reached ? 'limit reached' : undefined, updatedAt: now };
+      continue;
+    }
+
+    const limits = payload?.rate_limits as Record<string, unknown> | undefined;
+    if (!limits) continue;
+    const windows: UsageWindow[] = [];
+    for (const key of ['primary', 'secondary']) {
+      const w = limits[key] as { used_percent?: unknown; window_minutes?: unknown; resets_at?: unknown } | null;
+      if (!w) continue;
+      const label = w.window_minutes === 300 ? '5h' : w.window_minutes === 10080 ? '7d' : undefined;
+      const resetsAt = typeof w.resets_at === 'number' ? w.resets_at * 1000 : undefined;
+      if (label) windows.push(...window(label, percent(w.used_percent), resetsAt, now));
+    }
+    // A report without windows says nothing new: keep what an earlier line established.
+    if (windows.length === 0 && entry) continue;
+    const plan = typeof limits.plan_type === 'string' ? `${limits.plan_type} plan` : undefined;
+    entry = {
+      id: 'codex',
+      label: 'Codex',
+      provider: 'codex',
+      windows,
+      note: windows.length ? plan : [plan, 'no limits reported'].filter(Boolean).join(', '),
+      updatedAt: now,
+    };
+  }
+  return entry;
+}
+
+/** Claude Code only reveals plan limits in the JSON it pipes to a status line command. */
+export function parseClaudeRateLimits(body: unknown, now: number): UsageEntry | undefined {
+  const limits = body as Record<string, { used_percentage?: unknown; resets_at?: unknown } | undefined> | null;
+  if (!limits || typeof limits !== 'object') return undefined;
+  const read = (key: string, label: string) => {
+    const w = limits[key];
+    const resetsAt = typeof w?.resets_at === 'number' ? w.resets_at * 1000 : undefined;
+    return window(label, percent(w?.used_percentage), resetsAt, now);
+  };
+  const windows = [...read('five_hour', '5h'), ...read('seven_day', '7d')];
+  if (windows.length === 0) return undefined;
+  return { id: 'claude', label: 'Claude', provider: 'claude', windows, updatedAt: now };
+}
+
+/**
+ * Output of `claude -p --output-format stream-json`: one JSON event per line, among them a
+ * `rate_limit_event` carrying the plan windows as a 0..1 utilisation.
+ */
+export function parseClaudeStream(output: string, now: number): UsageEntry | undefined {
+  let entry: UsageEntry | undefined;
+  for (const line of output.split('\n')) {
+    if (!line.includes('"rate_limit_event"')) continue;
+    try {
+      const windows = (JSON.parse(line) as { rate_limit_info?: { unifiedWindows?: Record<string, { utilization?: unknown; resetsAt?: unknown }> } })
+        .rate_limit_info?.unifiedWindows;
+      if (!windows) continue;
+      const limits: Record<string, { used_percentage?: number; resets_at?: unknown }> = {};
+      for (const [name, w] of Object.entries(windows)) {
+        limits[name] = { used_percentage: typeof w.utilization === 'number' ? w.utilization * 100 : undefined, resets_at: w.resetsAt };
+      }
+      entry = parseClaudeRateLimits(limits, now) ?? entry;
+    } catch {
+      // Not the line we are after.
+    }
+  }
+  return entry;
+}
+
+/** `gh api copilot_internal/user`: Copilot counts premium requests per calendar month. */
+export function parseCopilotUser(json: unknown, now: number): UsageEntry | undefined {
+  const user = json as {
+    quota_reset_date_utc?: unknown;
+    quota_snapshots?: { premium_interactions?: Record<string, unknown> };
+  } | null;
+  const premium = user?.quota_snapshots?.premium_interactions;
+  if (!premium) return undefined;
+  if (premium.unlimited === true) {
+    return { id: 'copilot', label: 'GitHub Copilot', provider: 'copilot', windows: [], note: 'unlimited', updatedAt: now };
+  }
+  const left = percent(premium.percent_remaining);
+  if (left === undefined) return undefined;
+  const resetsAt = typeof user?.quota_reset_date_utc === 'string' ? Date.parse(user.quota_reset_date_utc) : NaN;
+  const count =
+    typeof premium.remaining === 'number' && typeof premium.entitlement === 'number'
+      ? `${premium.remaining}/${premium.entitlement} premium requests`
+      : undefined;
+  return {
+    id: 'copilot',
+    label: 'GitHub Copilot',
+    provider: 'copilot',
+    windows: window('month', 100 - left, Number.isNaN(resetsAt) ? undefined : resetsAt, now),
+    note: count,
+    updatedAt: now,
+  };
+}
+
+function findAgy(): string {
+  const local = process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe');
+  return [process.env.AGY_BIN, local].find((p) => p && existsSync(p)) ?? 'agy';
+}
+
+function runJson(command: string, args: string[]): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, { timeout: 30_000, windowsHide: true }, (error, stdout) => {
+      if (error) reject(error);
+      else {
+        try {
+          resolve(JSON.parse(stdout));
+        } catch (parseError) {
+          reject(parseError);
+        }
+      }
+    });
+  });
+}
+
+async function newestRollouts(dir: string, depth: number): Promise<string[]> {
+  // Sessions are filed as sessions/YYYY/MM/DD/rollout-*.jsonl; names sort chronologically.
+  const names = (await readdir(dir)).sort().reverse();
+  if (depth === 0) return names.filter((n) => n.endsWith('.jsonl')).map((n) => join(dir, n));
+  const files: string[] = [];
+  for (const name of names) {
+    if (files.length >= CODEX_RECENT_FILES) break;
+    files.push(...(await newestRollouts(join(dir, name), depth - 1).catch(() => [])));
+  }
+  return files.slice(0, CODEX_RECENT_FILES);
+}
+
+async function tail(path: string): Promise<string> {
+  const { size } = await stat(path);
+  const length = Math.min(size, CODEX_TAIL_BYTES);
+  const file = await open(path, 'r');
+  try {
+    const { buffer } = await file.read(Buffer.alloc(length), 0, length, size - length);
+    return buffer.toString('utf8');
+  } finally {
+    await file.close();
+  }
+}
+
+export class UsageTracker {
+  private entries = new Map<string, UsageEntry>();
+  private onChange: (entries: UsageEntry[]) => void;
+  private isWatched: () => boolean;
+
+  constructor(onChange: (entries: UsageEntry[]) => void, isWatched: () => boolean) {
+    this.onChange = onChange;
+    this.isWatched = isWatched;
+    // Claude's limits only arrive while a terminal session is talking, so the last known
+    // numbers are kept across restarts rather than shown as missing.
+    try {
+      for (const entry of JSON.parse(readFileSync(STORE_FILE, 'utf8')) as UsageEntry[]) {
+        if (typeof entry?.id === 'string' && Array.isArray(entry.windows)) this.entries.set(entry.id, entry);
+      }
+    } catch {
+      // First run, or an unreadable file: start empty.
+    }
+  }
+
+  list(): UsageEntry[] {
+    const now = Date.now();
+    return [...this.entries.values()].map((entry) => ({
+      ...entry,
+      // A stored window whose reset time has since passed is full again.
+      windows: entry.windows.map((w) => (w.resetsAt !== undefined && w.resetsAt < now ? { label: w.label, usedPercent: 0 } : w)),
+    }));
+  }
+
+  start(): void {
+    // A source that is missing or signed out simply contributes nothing.
+    const poll = (task: () => Promise<void>, everyMs: number) => {
+      const run = () => void task().catch(() => {});
+      run();
+      setInterval(run, everyMs);
+    };
+    poll(async () => this.merge(parseAgyUsage(await runJson(findAgy(), ['usage', '--json']), Date.now())), SLOW_REFRESH_MS);
+    poll(async () => {
+      const entry = parseCopilotUser(await runJson('gh', ['api', 'copilot_internal/user']), Date.now());
+      if (entry) this.merge([entry]);
+    }, SLOW_REFRESH_MS);
+    poll(() => this.refreshCodex(), CODEX_REFRESH_MS);
+    if (process.env.MODELOPIA_CLAUDE_POLL !== 'off') poll(() => this.refreshClaude(), 60_000);
+  }
+
+  setClaude(body: unknown): void {
+    const entry = parseClaudeRateLimits(body, Date.now());
+    if (entry) this.merge([entry]);
+  }
+
+  private merge(entries: UsageEntry[]): void {
+    let changed = false;
+    for (const entry of entries) {
+      const previous = this.entries.get(entry.id);
+      const same =
+        previous &&
+        JSON.stringify({ ...previous, updatedAt: 0 }) === JSON.stringify({ ...entry, updatedAt: 0 });
+      this.entries.set(entry.id, entry);
+      changed ||= !same;
+    }
+    if (changed) this.onChange(this.list());
+    void mkdir(dirname(STORE_FILE), { recursive: true })
+      .then(() => writeFile(STORE_FILE, JSON.stringify([...this.entries.values()], null, 2)))
+      .catch(() => {});
+  }
+
+  /**
+   * Claude Code reveals its limits to a terminal status line, which the desktop app never runs.
+   * So when nobody else has reported lately, a one-word request to the smallest model is made
+   * just to read the limits that come back with it: about a thousand tokens, no hooks, no history.
+   * It only happens while a Modelopia page is open.
+   */
+  private async refreshClaude(): Promise<void> {
+    const known = this.entries.get('claude');
+    if (!this.isWatched() || (known && Date.now() - known.updatedAt < CLAUDE_REFRESH_MS)) return;
+    const output = await new Promise<string>((resolve, reject) => {
+      const child = execFile(
+        'claude',
+        ['-p', 'ok', '--model', 'haiku', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
+          '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--tools', '',
+          '--system-prompt', 'Reply with the single word ok.'],
+        { timeout: 60_000, windowsHide: true, cwd: tmpdir(), maxBuffer: 4 * 1024 * 1024 },
+        (error, stdout) => (error ? reject(error) : resolve(stdout)),
+      );
+      child.stdin?.end();
+    });
+    const entry = parseClaudeStream(output, Date.now());
+    if (entry) this.merge([entry]);
+  }
+
+  private async refreshCodex(): Promise<void> {
+    const files = await newestRollouts(join(homedir(), '.codex', 'sessions'), 3);
+    for (const file of files) {
+      const entry = parseCodexRollout(await tail(file), Date.now());
+      if (entry) {
+        this.merge([entry]);
+        return;
+      }
+    }
+  }
+}
