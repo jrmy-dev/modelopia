@@ -3,6 +3,9 @@ dist/
 .vercel/
 *.log
 
+# Remotion workspace for the launch video, with its renders
+video/
+
 # Blender backups and preview renders from build_assets.py --preview
 *.blend1
 assets/preview/
