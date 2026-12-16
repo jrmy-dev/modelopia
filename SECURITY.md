@@ -4,7 +4,10 @@
 
 Please do not open a public issue for a security problem.
 
-Report it privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability**. Include what you found, how to reproduce it and what an attacker could do with it. You should get an answer within a week.
+- Preferred: open a private report from the repository's **Security** tab (**Report a vulnerability**).
+- Or email **contact@byjrmy.dev** with "Modelopia security" in the subject.
+
+Include what you found, how to reproduce it and what an attacker could do with it. You should get an answer within a week.
 
 ## Scope
 
