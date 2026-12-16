@@ -6,7 +6,7 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-14
+## [1.0.0] - 2026-12-16
 
 First public release.
 
@@ -28,5 +28,5 @@ First public release.
 - Opt-in LAN mode to watch from another device.
 - A session simulator (`npm run simulate`) and a playable demo that runs in the browser.
 
-[Unreleased]: https://github.com/jrmy-dev/modelopia/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/jrmy-dev/modelopia/releases/tag/v0.1.0
+[Unreleased]: https://github.com/jrmy-dev/modelopia/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/jrmy-dev/modelopia/releases/tag/v1.0.0
