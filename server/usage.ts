@@ -12,6 +12,8 @@ const CODEX_RECENT_FILES = 5;
 const CODEX_FALLBACK_LABEL = 'Codex';
 const CLAUDE_REFRESH_MS = 5 * 60_000;
 const STORE_FILE = join(homedir(), '.modelopia', 'usage.json');
+// Reports of one window agree on its reset time; consecutive windows are hours apart.
+const SAME_WINDOW_MS = 10 * 60_000;
 
 function percent(value: unknown): number | undefined {
   return typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : undefined;
@@ -127,6 +129,24 @@ export function parseClaudeRateLimits(body: unknown, now: number): UsageEntry | 
   const windows = [...read('five_hour', '5h'), ...read('seven_day', '7d')];
   if (windows.length === 0) return undefined;
   return { id: 'claude', label: 'Claude', provider: 'claude', windows, updatedAt: now };
+}
+
+/**
+ * Every running Claude Code session reports the shared plan limits, but an idle one keeps
+ * repeating the numbers it last saw. Usage never drops within a window, so a lower figure for the
+ * same window, or any figure for an older one, is stale and the live window is kept.
+ */
+export function mergeClaudeWindows(previous: UsageWindow[], next: UsageWindow[], now: number): UsageWindow[] {
+  return next.map((incoming) => {
+    const known = previous.find((w) => w.label === incoming.label);
+    if (known?.resetsAt === undefined || known.resetsAt < now) return incoming;
+    // No reset time on a report means its window is over, while the known one is still running.
+    if (incoming.resetsAt === undefined) return known;
+    const shift = incoming.resetsAt - known.resetsAt;
+    if (shift > SAME_WINDOW_MS) return incoming;
+    if (shift < -SAME_WINDOW_MS) return known;
+    return incoming.usedPercent >= known.usedPercent ? incoming : known;
+  });
 }
 
 /**
@@ -287,8 +307,13 @@ export class UsageTracker {
   }
 
   setClaude(body: unknown): void {
-    const entry = parseClaudeRateLimits(body, Date.now());
-    if (entry) this.merge([{ ...entry, label: claudeLabel() }]);
+    this.mergeClaude(parseClaudeRateLimits(body, Date.now()));
+  }
+
+  private mergeClaude(entry: UsageEntry | undefined): void {
+    if (!entry) return;
+    const windows = mergeClaudeWindows(this.entries.get('claude')?.windows ?? [], entry.windows, entry.updatedAt);
+    this.merge([{ ...entry, windows, label: claudeLabel() }]);
   }
 
   private merge(entries: UsageEntry[]): void {
@@ -327,8 +352,7 @@ export class UsageTracker {
       );
       child.stdin?.end();
     });
-    const entry = parseClaudeStream(output, Date.now());
-    if (entry) this.merge([{ ...entry, label: claudeLabel() }]);
+    this.mergeClaude(parseClaudeStream(output, Date.now()));
   }
 
   private async refreshCodex(): Promise<void> {

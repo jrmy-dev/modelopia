@@ -241,6 +241,23 @@ test('claude limits are read from a headless stream', async () => {
   assert.equal(parseClaudeStream('{"type":"result"}', now), undefined);
 });
 
+test('an idle Claude session cannot roll the shared limits back', async () => {
+  const { mergeClaudeWindows } = await import('../server/usage.ts');
+  const now = 1_797_000_000_000;
+  const reset = 1_797_010_000_000;
+  const live = [{ label: '5h', usedPercent: 2, resetsAt: reset }];
+
+  assert.deepEqual(mergeClaudeWindows(live, [{ label: '5h', usedPercent: 1, resetsAt: reset }], now), live, 'same window, lower figure: stale');
+  assert.deepEqual(mergeClaudeWindows(live, [{ label: '5h', usedPercent: 3, resetsAt: reset }], now), [{ label: '5h', usedPercent: 3, resetsAt: reset }]);
+  assert.deepEqual(mergeClaudeWindows(live, [{ label: '5h', usedPercent: 40, resetsAt: reset - 5 * 3_600_000 }], now), live, 'older window: stale');
+  assert.deepEqual(mergeClaudeWindows(live, [{ label: '5h', usedPercent: 0 }], now), live, 'ended window: stale');
+
+  const next = [{ label: '5h', usedPercent: 1, resetsAt: reset + 5 * 3_600_000 }];
+  assert.deepEqual(mergeClaudeWindows(live, next, now), next, 'a newer window starts over');
+  assert.deepEqual(mergeClaudeWindows(live, [{ label: '5h', usedPercent: 0 }], reset + 1), [{ label: '5h', usedPercent: 0 }], 'known window has ended');
+  assert.deepEqual(mergeClaudeWindows([], live, now), live);
+});
+
 test('a Claude launched by a Claude desktop session joins its island', () => {
   const engine = new Engine();
   feed(engine, 'claude', 'SessionStart', { session_id: 'parent', host_session: 'parent', host_group: 'local_1', attended: true });
