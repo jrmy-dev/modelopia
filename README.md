@@ -11,7 +11,7 @@ parachute in to lend a hand. A central islet shows how much of each subscription
 **[Try the live demo](https://modelopia.byjrmy.dev/demo/)**: it runs in your browser with simulated
 sessions, no install needed. More on [modelopia.byjrmy.dev](https://modelopia.byjrmy.dev).
 
-![Coding sessions, each on its own island, with the usage dock at the bottom](assets/brand/archipelago.jpg)
+<p align="center"><a href="https://modelopia.byjrmy.dev/demo/"><img src="assets/brand/demo.gif" alt="Sessions as islands, sub-agents parachuting in, and a yellow ! when an agent needs you" width="720" /></a></p>
 
 Supported CLIs: **Claude Code**, **Codex CLI**, **Antigravity**, **GitHub Copilot** (the
 `copilot` CLI and VS Code agent mode) and **OpenCode** (sessions and agents only, no usage gauge).
@@ -27,10 +27,27 @@ CLI hook ──► hooks/hook.mjs ──POST──► server (127.0.0.1:4517) �
   Antigravity expects) and gives up after a few hundred milliseconds, so it cannot slow down or
   break the CLI.
 - The server normalizes those events into agent states and pushes them to every open page.
-- Everything stays on your machine: the server only listens on `127.0.0.1`, unless you opt into
+- Hook events stay on your machine: the server only listens on `127.0.0.1`, unless you opt into
   [watching from another device](#watching-from-another-device).
 
+### Privacy
+
+- The hooks send the local server what the world needs to draw: event names, session and agent
+  ids, the CLI's process id, the project folder name, the tool name, the model, a few flags (failed,
+  interrupted, waiting for you), and a short target (a file name without its folders, a command
+  name without its arguments, a URL's host). No prompts, file contents, full paths or command
+  arguments. The exact list is in `sanitize()` in `hooks/hook.mjs` and `send()` in
+  `hooks/opencode.js`.
+- Modelopia has no account, no telemetry and no analytics. The page loads nothing from the
+  internet: fonts, icons and models are bundled.
+- To fill the usage dock, the server runs CLIs you are already signed into, every five minutes:
+  `agy usage --json` and `gh api copilot_internal/user`. Those CLIs reach their own services
+  (Antigravity's, GitHub's) with your own credentials. The Claude probe is off unless you turn it
+  on (see [where usage numbers come from](#where-usage-numbers-come-from)).
+
 ## What you see
+
+![Coding sessions, each on its own island, with the usage dock at the bottom](assets/brand/archipelago.jpg)
 
 | On screen | Meaning |
 | --- | --- |
