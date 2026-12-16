@@ -13,8 +13,8 @@ sessions, no install needed. More on [modelopia.byjrmy.dev](https://modelopia.by
 
 <p align="center"><a href="https://modelopia.byjrmy.dev/demo/"><img src="assets/brand/demo.gif" alt="Sessions as islands, sub-agents parachuting in, and a yellow ! when an agent needs you" width="720" /></a></p>
 
-Supported CLIs: **Claude Code**, **Codex CLI**, **Antigravity**, **GitHub Copilot** (the
-`copilot` CLI and VS Code agent mode) and **OpenCode** (sessions and agents only, no usage gauge).
+Supported CLIs: **Claude Code** (terminal and desktop app), **Codex CLI**, **Antigravity**,
+**GitHub Copilot** (the `copilot` CLI and VS Code agent mode) and **OpenCode** (sessions and agents only, no usage gauge).
 
 ## How it works
 
@@ -143,10 +143,11 @@ networks only. Windows asks once whether Node may accept connections on private 
 
 ### Where usage numbers come from
 
-- **Claude**: from the status line wrapper, so only Claude Code terminal sessions update it; the
-  desktop app does not. With `MODELOPIA_CLAUDE_POLL=on`, when no terminal session has reported for
-  five minutes and a Modelopia page is open, the server sends a one-word prompt to Haiku with
-  `claude -p` to read the limits returned with the reply. This uses a small amount of your plan.
+- **Claude**: from the status line wrapper, so only Claude Code terminal sessions update it;
+  desktop app sessions still appear in the world, but do not report usage. With
+  `MODELOPIA_CLAUDE_POLL=on`, when no terminal session has reported for five minutes and a
+  Modelopia page is open, the server sends a one-word prompt to Haiku with `claude -p` to read the
+  limits returned with the reply. This uses a small amount of your plan.
 - **Codex**: from the newest session logs in `~/.codex/sessions`.
 - **Antigravity**: from `agy usage --json`.
 - **GitHub Copilot**: from `gh api copilot_internal/user`, if the GitHub CLI is signed in.
