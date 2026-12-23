@@ -1,7 +1,7 @@
 """Builds every Modelopia model and exports them to one GLB.
 
-Run with Blender, from the project root:
-    blender --background --python assets/build_assets.py -- [--preview]
+Run with Blender 4.2 or newer, from the project root:
+    blender --background --factory-startup --python-exit-code 1 --python assets/build_assets.py -- [--preview]
 
 Each asset is one object whose origin sits at its base, so the web app can clone it by name.
 """
@@ -62,6 +62,9 @@ def material(name, hex_color, emission=0.0, roughness=0.75, alpha=1.0):
                 setattr(mat, attr, value)
             except (AttributeError, TypeError):
                 pass
+    # Every primitive is a closed shell, so nothing shows its back faces: culling them saves fill and lets
+    # three.js cast shadows from back faces (less acne). Glass stays double-sided so the jar's far wall shows.
+    mat.use_backface_culling = alpha >= 1.0
     _materials[name] = mat
     return mat
 
@@ -92,7 +95,8 @@ class Asset:
         slot = self._slot(mat)
         for face in part.faces:
             face.material_index = slot
-            face.smooth = smooth
+            # N-gons are the flat cone caps: smoothing them bends their normals toward the sides.
+            face.smooth = smooth and len(face.verts) <= 4
         tmp = bpy.data.meshes.new("tmp")
         part.to_mesh(tmp)
         part.free()
@@ -143,7 +147,23 @@ class Asset:
             for j in range(minor_segments):
                 ni, nj = (i + 1) % len(rings), (j + 1) % minor_segments
                 part.faces.new((rings[i][j], rings[ni][j], rings[ni][nj], rings[i][nj]))
+        if not closed:
+            # Capped so the arc stays a closed shell under backface culling.
+            part.faces.new(rings[0])
+            part.faces.new(rings[-1])
         self._add(part, mat, loc, rot, scale, True)
+
+    def prism(self, outline, depth, loc, mat, rot=(0, 0, 0)):
+        """An (x, z) outline extruded along Y, for flat shapes no primitive gives."""
+        part = bmesh.new()
+        front = [part.verts.new((x, -depth / 2, z)) for x, z in outline]
+        back = [part.verts.new((x, depth / 2, z)) for x, z in outline]
+        part.faces.new(front)
+        part.faces.new(back[::-1])
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            part.faces.new((front[i], front[j], back[j], back[i]))
+        self._add(part, mat, loc, rot, (1, 1, 1), False)
 
     def build(self, parent=None, loc=(0, 0, 0)):
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
@@ -372,8 +392,9 @@ def wreath():
 def beret():
     """Poet's beret with a quill for Sonnet."""
     a = Asset("beret")
-    a.sphere(0.36, (0.07, 0.02, 0.0), NAVY, scale=(1, 1, 0.34), segments=14, rings=8)
-    a.cone(0.02, 0.015, 0.07, (0.07, 0.02, 0.11), NAVY, segments=6)
+    # Raised and puffed so it covers the Claude head's tufts, which reach 0.22 above the head top.
+    a.sphere(0.36, (0.07, 0.02, 0.06), NAVY, scale=(1, 1, 0.5), segments=14, rings=8)
+    a.cone(0.02, 0.015, 0.07, (0.07, 0.02, 0.23), NAVY, segments=6)
     a.cone(0.012, 0.004, 0.5, (-0.3, 0.12, -0.12), CREAM, rot=(0.25, -0.5, 0), segments=5)
     a.sphere(1.0, (-0.44, 0.19, 0.2), WHITE, scale=(0.07, 0.02, 0.2), rot=(0.25, -0.5, 0), segments=8, rings=4)
     return a.build()
@@ -382,9 +403,10 @@ def beret():
 def sprout():
     """A single young shoot for Haiku: small and quick."""
     a = Asset("sprout")
-    a.cone(0.022, 0.016, 0.22, (0, 0, -0.02), LEAF_DARK, segments=6)
+    # Grows from the tip of the Claude head's centre tuft (0.22 up), which would otherwise swallow the stem.
+    a.cone(0.022, 0.016, 0.08, (0, 0, 0.2), LEAF_DARK, segments=6)
     for side in (-1, 1):
-        a.sphere(1.0, (side * 0.11, 0, 0.24), LEAF_LIGHT, scale=(0.12, 0.05, 0.035), rot=(0, -side * 0.5, 0), segments=8, rings=4)
+        a.sphere(1.0, (side * 0.11, 0, 0.29), LEAF_LIGHT, scale=(0.12, 0.05, 0.035), rot=(0, -side * 0.5, 0), segments=8, rings=4)
     return a.build()
 
 
@@ -422,8 +444,9 @@ def saturn_ring():
 def bolt():
     """Lightning for the Flash models."""
     a = Asset("bolt")
-    for x, z, lean in ((0.03, 0.3, -0.5), (-0.03, 0.17, 0.5), (0.03, 0.04, -0.5)):
-        a.box((0.09, 0.05, 0.2), (x, 0, z), GLOW_YELLOW, rot=(0, lean, 0))
+    # Off to the side: the gem head already carries a sparkle of the same colour on top.
+    outline = ((-0.02, 0.42), (0.1, 0.42), (0.03, 0.25), (0.1, 0.25), (-0.06, 0.0), (-0.01, 0.19), (-0.08, 0.19))
+    a.prism(outline, 0.05, (0.3, 0, -0.05), GLOW_YELLOW, rot=(0, 0.35, 0))
     return a.build()
 
 
@@ -485,8 +508,9 @@ def sun():
     """Same soft, rounded volumes as the clouds: a warm ball ringed by small puffs instead of spikes."""
     a = Asset("sun")
     a.ico(1.0, (0, 0, 0), SUN, subdivisions=3, smooth=True)
-    for i in range(9):
-        angle = 2 * math.pi * i / 9
+    # An even count, so big and small puffs alternate all the way round.
+    for i in range(10):
+        angle = 2 * math.pi * i / 10
         radius = 0.3 if i % 2 else 0.22
         a.ico(radius, (1.5 * math.cos(angle), 0, 1.5 * math.sin(angle)), SUN_RAY, subdivisions=2, smooth=True)
     return a.build()
@@ -688,7 +712,8 @@ def console():
 def observatory():
     a = Asset("observatory")
     footing(a, (2.1, 2.1), round_base=True, path_from=1.3)
-    a.cone(0.85, 0.8, 0.8, (0, 0, 0), STONE, segments=12, smooth=False)
+    # Half a segment of turn puts a flat face, not a corner, behind the door and each window.
+    a.cone(0.85, 0.8, 0.8, (0, 0, 0), STONE, rot=(0, 0, math.pi / 12), segments=12, smooth=False)
     # Slightly narrower than the drum's flat faces, so the hidden lower half can't poke through them.
     a.sphere(0.77, (0, 0, 0.8), COPPER, scale=(1, 1, 0.88), segments=16, rings=10)
     a.torus(0.8, 0.05, (0, 0, 0.8), COPPER_DARK, major_segments=16, minor_segments=6)
@@ -845,8 +870,14 @@ def palm():
 def pumpkin():
     a = Asset("pumpkin")
     for x, y, r in ((0, 0, 0.24), (0.36, 0.1, 0.17), (-0.1, 0.34, 0.14)):
-        a.sphere(r, (x, y, r * 0.8), CARROT, scale=(1, 1, 0.8), segments=10, rings=6)
-        a.cone(0.025, 0.02, 0.08, (x, y, r * 1.5), LEAF_DARK, segments=5)
+        # A ring of overlapping lobes gives the ribs; the core fills the gaps between them. Centred low
+        # enough that the lobes' bottoms reach the ground.
+        a.sphere(r * 0.7, (x, y, r * 0.74), CARROT, segments=10, rings=6)
+        for k in range(8):
+            th = 2 * math.pi * k / 8
+            a.sphere(r * 0.55, (x + 0.42 * r * math.cos(th), y + 0.42 * r * math.sin(th), r * 0.74), CARROT,
+                     scale=(1.0, 0.7, 1.35), rot=(0, 0, th), segments=8, rings=6)
+        a.cone(0.025, 0.02, 0.08, (x, y, r * 1.4), LEAF_DARK, segments=5)
     return a.build()
 
 
@@ -1047,7 +1078,10 @@ def setup_preview_lighting():
     scene.render.resolution_x = 1400
     scene.render.resolution_y = 800
     world = bpy.data.worlds.new("sky")
-    world.use_nodes = True
+    try:
+        world.use_nodes = True
+    except Exception:
+        pass
     background = world.node_tree.nodes.get("Background")
     background.inputs["Color"].default_value = srgb("#bfe3ff")
     background.inputs["Strength"].default_value = 1.0
@@ -1102,7 +1136,6 @@ def main():
     objects["moon"].location = (34, -20, 0)
     objects["liquid"].location = (6, -20, 0)
     objects["parachute"].location = (-1.95, -20, 1.6)
-    objects["crown"].location = ((0 - 1.5) * 1.3, -20, 1.52)
 
     for i, name in enumerate(("island_b", "island_c", "island_d")):
         objects[name].location = (-30 - i * 14, 30, 0)
@@ -1140,12 +1173,7 @@ def main():
                 eye = child.copy()
                 bpy.context.scene.collection.objects.link(eye)
                 eye.parent = copy
-        if accessory == "crown":
-            extra = objects[accessory].copy()
-            bpy.context.scene.collection.objects.link(extra)
-            extra.location = (x, -60, 0.70 + top)
-        else:
-            objects[accessory].location = (x, -60, 0.70 + top)
+        objects[accessory].location = (x, -60, 0.70 + top)
 
     show_vertex_colors()
     setup_preview_lighting()

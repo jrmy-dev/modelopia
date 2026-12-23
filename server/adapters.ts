@@ -46,6 +46,8 @@ const HOOK_STYLE_KINDS: Record<string, EventKind> = {
   PostToolUseFailure: 'tool.error',
   PermissionRequest: 'needs-user',
   Stop: 'turn.end',
+  // Claude Code sends these instead of Stop after an API error or an Esc.
+  StopFailure: 'turn.end',
   Interrupt: 'turn.end',
   SubagentStart: 'subagent.start',
   SubagentStop: 'subagent.stop',

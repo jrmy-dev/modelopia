@@ -5,6 +5,7 @@ import type { Assets } from './assets.ts';
 import { Character, FIRE } from './character.ts';
 import type { Destination } from './character.ts';
 import { FAMILY_COLORS, lookOf } from './look.ts';
+import { mergeStatic } from './merge.ts';
 import { Scenery } from './scenery.ts';
 
 type Station = 'library' | 'workshop' | 'console' | 'observatory';
@@ -226,6 +227,7 @@ export class Island {
   private seed: number;
   private scenery: Scenery;
   private flame: THREE.Object3D;
+  private stationGeometries: THREE.BufferGeometry[];
   private halo = new THREE.Sprite(haloMaterial);
   private pool = new THREE.Mesh(poolGeometry, poolMaterial);
   private flameBoost = 0;
@@ -254,15 +256,18 @@ export class Island {
     this.scenery = new Scenery(assets, project, key, providerColor);
     this.group.add(this.scenery.group);
     this.group.rotation.y = this.scenery.yaw;
+    const statics = new THREE.Group();
     for (const name of STATION_NAMES) {
       const station = STATIONS[name];
       const model = assets.clone(name);
       model.position.set(station.at[0], 0, station.at[1]);
       model.rotation.y = station.yaw;
-      this.group.add(model);
+      statics.add(model);
     }
+    statics.add(assets.clone('campfire'));
+    this.stationGeometries = mergeStatic(statics);
     this.flame = assets.clone('flame');
-    this.group.add(assets.clone('campfire'), this.flame);
+    this.group.add(statics, this.flame);
     this.halo.position.y = 0.6;
     this.pool.position.y = 0.04;
     this.group.add(this.halo, this.pool);
@@ -326,6 +331,8 @@ export class Island {
     const mini = this.minis.get(agent.id);
     if (mini) {
       mini.state = agent;
+      // Back before its fade-out finished: it walks back to its seat instead of vanishing.
+      mini.leaving = false;
       this.tint(mini);
       return;
     }
@@ -356,7 +363,8 @@ export class Island {
     if (mini) mini.leaving = true;
   }
 
-  update(dt: number, t: number): void {
+  /** `still` (reduced motion) stops the bob and the flicker; the team keeps moving. */
+  update(dt: number, t: number, still: boolean): void {
     const seats = this.assignSeats();
 
     const helpers = [...this.characters.values()].filter((c) => c.isHelper).length;
@@ -397,14 +405,15 @@ export class Island {
     }
     const eased = 1 - (1 - this.presence) ** 3;
     this.group.scale.setScalar(Math.max(eased * this.scenery.size, 0.001));
-    this.scenery.update(dt, t);
-    this.group.position.y = this.home.y + Math.sin(t * 0.5 + this.seed * 6.28) * 0.18 - (1 - eased) * 6;
+    if (!still) this.scenery.update(dt, t);
+    const bob = still ? 0 : Math.sin(t * 0.5 + this.seed * 6.28) * 0.18;
+    this.group.position.y = this.home.y + bob - (1 - eased) * 6;
 
     // The fire burns higher with a bigger team, and flares when a helper reports back.
     this.flameBoost = Math.max(0, this.flameBoost - dt * 1.5);
     const team = Math.min(helpers + this.minis.size, 50);
     const size = 1 + team * 0.016 + this.flameBoost;
-    const flicker = 1 + Math.sin(t * 11 + this.seed * 10) * 0.12 + Math.sin(t * 17) * 0.06;
+    const flicker = still ? 1 : 1 + Math.sin(t * 11 + this.seed * 10) * 0.12 + Math.sin(t * 17) * 0.06;
     this.flame.scale.set(size, size * flicker, size);
     this.halo.scale.setScalar(2.2 * size * flicker);
     this.pool.scale.setScalar(5.5 * Math.sqrt(size) * (0.94 + 0.06 * flicker));
@@ -469,6 +478,9 @@ export class Island {
         mesh.count = 0;
         // Instances roam the whole island, far from the bounds of the source mesh.
         mesh.frustumCulled = false;
+        // An InstancedMesh starts with both off, unlike the clone it is built from.
+        mesh.castShadow = node.castShadow;
+        mesh.receiveShadow = node.receiveShadow;
         this.miniMeshes.push(mesh);
         this.group.add(mesh);
       });
@@ -567,6 +579,7 @@ export class Island {
     for (const character of [...this.characters.values(), ...this.departing]) character.dispose();
     for (const badge of this.badges.values()) disposeLabel(badge.sprite);
     for (const mesh of this.miniMeshes) mesh.dispose();
+    for (const geometry of this.stationGeometries) geometry.dispose();
     this.scenery.dispose();
     for (const puff of this.puffs) puff.dispose();
     if (this.label) disposeLabel(this.label);

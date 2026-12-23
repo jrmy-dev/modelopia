@@ -45,9 +45,9 @@ class Gauge {
     this.material.emissiveIntensity = 0.35;
   }
 
-  update(dt: number, t: number): void {
+  update(dt: number, t: number, still: boolean): void {
     this.level += (this.target - this.level) * Math.min(1, dt * 2);
-    const slosh = 1 + Math.sin(t * 2 + this.group.position.x * 3) * 0.012;
+    const slosh = still ? 1 : 1 + Math.sin(t * 2 + this.group.position.x * 3) * 0.012;
     this.liquid.scale.set(1, Math.max(this.level * LIQUID_HEIGHT * slosh, 0.01), 1);
   }
 
@@ -124,10 +124,11 @@ export class UsageHub {
     });
   }
 
-  update(dt: number, t: number): void {
-    this.group.position.y = Math.sin(t * 0.45) * 0.15;
+  /** `still` (reduced motion) stops the bob and the slosh; the jars still fill and drain. */
+  update(dt: number, t: number, still: boolean): void {
+    this.group.position.y = still ? 0 : Math.sin(t * 0.45) * 0.15;
     for (const pedestal of this.pedestals.values()) {
-      for (const gauge of pedestal.gauges) gauge.update(dt, t);
+      for (const gauge of pedestal.gauges) gauge.update(dt, t, still);
     }
   }
 }

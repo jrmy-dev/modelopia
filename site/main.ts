@@ -3,21 +3,35 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import './style.css';
 
+const status = Object.assign(document.createElement('span'), { className: 'sr-only' });
+status.setAttribute('aria-live', 'polite');
+document.body.append(status);
+
 for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy]')) {
   const label = button.querySelector('span')!;
   const [copyIcon, checkIcon] = button.querySelectorAll('svg');
   let timer: number | undefined;
-  button.addEventListener('click', () => {
-    navigator.clipboard?.writeText(button.dataset.copy!).catch(() => {});
-    label.textContent = 'Copied';
-    copyIcon!.classList.add('hidden');
-    checkIcon!.classList.remove('hidden');
+  const show = (copied: boolean) => {
+    label.textContent = copied ? 'Copied' : 'Copy failed';
+    // The button's fixed aria-label hides its text, so screen readers hear the outcome here.
+    status.textContent = copied ? 'Copied to the clipboard' : 'Copy failed';
+    copyIcon!.classList.toggle('hidden', copied);
+    checkIcon!.classList.toggle('hidden', !copied);
     clearTimeout(timer);
     timer = window.setTimeout(() => {
       label.textContent = 'Copy';
+      status.textContent = '';
       copyIcon!.classList.remove('hidden');
       checkIcon!.classList.add('hidden');
     }, 1400);
+  };
+  button.addEventListener('click', () => {
+    // Without a secure context there is no clipboard API at all.
+    if (!navigator.clipboard) return show(false);
+    navigator.clipboard.writeText(button.dataset.copy!).then(
+      () => show(true),
+      () => show(false),
+    );
   });
 }
 
@@ -49,5 +63,7 @@ updateToTop();
 const demo = document.getElementById('demo')!;
 document.getElementById('demo-play')!.addEventListener('click', (event) => {
   demo.classList.remove('pointer-events-none');
+  // The button is about to vanish under the keyboard focus, which would otherwise fall back to the page.
+  demo.focus();
   (event.currentTarget as HTMLElement).remove();
 });

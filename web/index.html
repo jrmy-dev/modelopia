@@ -4,6 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Modelopia</title>
+    <!-- For link previews of the hosted demo; inert in the local app, which loads nothing from the internet. -->
+    <meta name="description" content="Your coding agents, living on little islands. Open source, runs on localhost." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Modelopia" />
+    <meta property="og:description" content="Your coding agents, living on little islands. Open source, runs on localhost." />
+    <meta property="og:image" content="https://modelopia.byjrmy.dev/og.jpg" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -51,12 +60,38 @@
       #status.live {
         background: #5fd08a;
       }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      #offline {
+        display: none;
+        margin: 8px 0 0;
+        font-size: 12px;
+        font-weight: 700;
+        color: #9a6100;
+      }
+      body.offline #offline {
+        display: block;
+      }
+      /* What is still on screen is the last state the server sent, not the present. */
+      body.offline #sessions,
+      body.offline #usage,
+      body.offline #inspector {
+        opacity: 0.55;
+      }
       #sessions {
         list-style: none;
         margin: 8px -4px 0;
         padding: 0 4px;
         /* A big swarm scrolls inside the panel instead of running under the usage dock. */
         max-height: calc(100vh - 150px);
+        /* Phones count their browser bars in vh; browsers without dvh keep the line above. */
+        max-height: calc(100dvh - 150px);
         overflow-y: auto;
         scrollbar-width: thin;
       }
@@ -163,11 +198,37 @@
         align-items: center;
         min-width: 0;
       }
+      .chip-head,
+      .gear-toggle {
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
       .chip-head {
         display: flex;
         align-items: center;
         gap: 5px;
+        width: 100%;
         white-space: nowrap;
+      }
+      .gear-toggle {
+        display: flex;
+      }
+      /* Day panels are near white: the gauge hues are too pale for text there. */
+      .level-mid {
+        color: #9a6100;
+      }
+      .level-low {
+        color: #c23b2e;
+      }
+      body.night .level-mid {
+        color: #f2b84b;
+      }
+      body.night .level-low {
+        color: #ef6a5b;
       }
       .chip-head .logo {
         width: 13px;
@@ -202,6 +263,7 @@
         cursor: default;
       }
       .chip:hover > .popover:not(.settings),
+      .chip-head:focus-visible + .popover,
       .chip.pinned > .popover {
         display: block;
       }
@@ -243,6 +305,7 @@
         right: 14px;
         width: 240px;
         max-height: calc(100vh - 110px);
+        max-height: calc(100dvh - 110px);
         overflow-y: auto;
         padding: 10px 12px;
         border-radius: 14px;
@@ -277,6 +340,9 @@
         font-weight: 700;
       }
       #inspector .now.waiting {
+        color: #b4531a;
+      }
+      body.night #inspector .now.waiting {
         color: #e0742c;
       }
       #inspector .steps {
@@ -316,6 +382,9 @@
       }
       body.night {
         color: #e8edf5;
+      }
+      body.night #offline {
+        color: #f2b84b;
       }
       body.night #hud,
       body.night #inspector,
@@ -439,10 +508,13 @@
           transform: translateX(-50%);
           width: min(240px, calc(100vw - 40px));
         }
+        /* Below the HUD header, so its buttons stay reachable while a card is open. */
         #inspector {
+          top: 62px;
           left: 14px;
           width: auto;
           max-height: 45vh;
+          max-height: 45dvh;
         }
       }
     </style>
@@ -451,18 +523,19 @@
     <div id="hud">
       <header>
         <h1>Modelopia</h1>
-        <span id="status" role="status" title="Connecting…" aria-label="Connecting…"></span>
+        <span id="status" role="status" title="Connecting…"><span class="sr-only">Connecting…</span></span>
         <button id="alerts" class="icon" type="button"></button>
         <button id="recenter" class="icon" type="button" title="Recenter the view (R)" aria-label="Recenter the view"></button>
         <button id="settings-button" class="icon" type="button" title="Settings" aria-label="Settings" aria-controls="settings" aria-expanded="false"></button>
         <button id="collapse" class="icon" type="button" aria-controls="sessions"></button>
       </header>
+      <p id="offline">Server unreachable, reconnecting…</p>
       <div id="settings" hidden></div>
       <ul id="sessions" aria-label="Sessions"></ul>
       <p id="empty">No agents yet. Start a session, or run <code>npm run simulate</code>.</p>
     </div>
     <div id="usage" hidden></div>
-    <aside id="inspector" hidden aria-live="polite"></aside>
+    <aside id="inspector" hidden aria-label="Agent"></aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

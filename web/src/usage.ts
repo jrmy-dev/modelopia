@@ -6,6 +6,7 @@ import { ICONS } from './icons.ts';
 import type { IconName } from './icons.ts';
 import { planLogo } from './logos.ts';
 import { SHORT_NAMES } from './names.ts';
+import { writeStore } from './storage.ts';
 
 const STORAGE_KEY = 'modelopia.usage';
 const STALE_AFTER_MS = 15 * 60_000;
@@ -76,6 +77,7 @@ function iconButton(icon: IconName, title: string, onClick: () => void, disabled
   button.innerHTML = ICONS[icon];
   button.type = 'button';
   button.title = title;
+  button.setAttribute('aria-label', title);
   button.disabled = disabled;
   button.addEventListener('click', (event) => {
     event.stopPropagation();
@@ -86,7 +88,7 @@ function iconButton(icon: IconName, title: string, onClick: () => void, disabled
 
 /**
  * The usage dock: one chip per subscription along the bottom edge, details in a popover on hover
- * (a click pins it), and a gear to hide and reorder subscriptions.
+ * or keyboard focus (a click pins it), and a gear to hide and reorder subscriptions.
  */
 export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: UsageEntry[]) => void {
   const preferences = loadPreferences();
@@ -103,7 +105,7 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
   };
 
   const save = () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+    writeStore(STORAGE_KEY, JSON.stringify(preferences));
     render();
   };
 
@@ -133,10 +135,15 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
       render();
     });
 
-    const head = element('div', 'chip-head');
+    // A real button, so the keyboard reaches the details the mouse gets on hover.
+    const head = element('button', 'chip-head');
+    head.type = 'button';
+    head.dataset.focus = `chip:${entry.id}`;
+    head.setAttribute('aria-expanded', String(pinned === entry.id));
     const percent = element('b', '', left.length ? `${left[0]}%` : '–');
-    // The number only takes a colour once the level deserves attention.
-    if (left.length && left[0]! <= 50) percent.style.color = levelColor(left[0]!);
+    // The number only takes a colour once the level deserves attention; classes, because the
+    // gauge hues are too pale for text on the light day panels.
+    if (left.length && left[0]! <= 50) percent.classList.add(left[0]! > 20 ? 'level-mid' : 'level-low');
     // Antigravity's second quota covers the models it borrows: their marks say which, in less room than words.
     const borrowed = entry.id === 'antigravity:third-party';
     head.append(planLogo(entry.provider, entry.label), element('span', 'chip-name', borrowed ? 'Antigravity ·' : (SHORT_NAMES[entry.id] ?? entry.label)));
@@ -145,6 +152,9 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
     node.append(head);
 
     const details = element('div', 'popover');
+    // Read out with the chip, since a screen reader cannot hover to see it.
+    details.id = `usage-${entry.id}`;
+    head.setAttribute('aria-describedby', details.id);
     details.append(element('b', 'popover-title', entry.label));
     for (const window of entry.windows) {
       const windowLeft = 100 - window.usedPercent;
@@ -158,8 +168,16 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
 
   function settings(all: UsageEntry[]): HTMLElement {
     const node = element('div', `chip gear${editing ? ' pinned' : ''}`);
-    node.innerHTML = editing ? ICONS.done : ICONS.settings;
-    node.title = 'Choose and order what is shown';
+    // The toggle is a button of its own: a button's content is presentational, which would hide
+    // the reorder buttons below from screen readers.
+    const toggleButton = element('button', 'gear-toggle');
+    toggleButton.type = 'button';
+    toggleButton.innerHTML = editing ? ICONS.done : ICONS.settings;
+    toggleButton.title = 'Choose and order what is shown';
+    toggleButton.setAttribute('aria-label', toggleButton.title);
+    toggleButton.setAttribute('aria-expanded', String(editing));
+    toggleButton.dataset.focus = 'gear';
+    node.append(toggleButton);
     node.addEventListener('click', () => {
       editing = !editing;
       pinned = undefined;
@@ -174,26 +192,48 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
       const row = element('div', 'setting');
       const name = element('span', '', entry.label);
       row.style.opacity = hidden ? '0.5' : '1';
-      row.append(
-        planLogo(entry.provider, entry.label),
-        name,
+      const buttons = [
         iconButton('up', 'Move up', () => move(entry.id, -1), index === 0),
         iconButton('down', 'Move down', () => move(entry.id, 1), index === all.length - 1),
         iconButton(hidden ? 'hidden' : 'shown', hidden ? 'Show' : 'Hide', () => toggle(entry.id)),
-      );
+      ];
+      // Keyed by action, not title: Show and Hide swap on the very press that rebuilds the list.
+      ['up', 'down', 'toggle'].forEach((action, i) => (buttons[i]!.dataset.focus = `${action}:${entry.id}`));
+      row.append(planLogo(entry.provider, entry.label), name, ...buttons);
       list.append(row);
     });
     node.append(list);
     return node;
   }
 
-  function render(): void {
+  /** `focusKey` names the control to focus afterwards; by default the focused one keeps it. */
+  function render(focusKey?: string): void {
+    const active = document.activeElement;
+    const restore = focusKey ?? (active instanceof HTMLElement && root.contains(active) ? active.dataset.focus : undefined);
     const all = ordered();
     const visible = all.filter((entry) => !preferences.hidden.includes(entry.id));
     hub.setUsage(visible);
     root.hidden = entries.length === 0;
     root.replaceChildren(...visible.map(chip), settings(all));
+    // Every rebuild replaces the controls, which would drop the keyboard focus on the page body.
+    if (restore === undefined) return;
+    const controls = [...root.querySelectorAll<HTMLButtonElement>('[data-focus]')];
+    const find = (key: string) => controls.find((node) => node.dataset.focus === key && !node.disabled);
+    // Move up on the new first row is disabled and cannot take focus: the row's other arrow is
+    // the nearest place, then the gear.
+    const flipped = restore.replace(/^(up|down):/, (_, action: string) => (action === 'up' ? 'down:' : 'up:'));
+    (find(restore) ?? find(flipped) ?? root.querySelector<HTMLElement>('.gear-toggle'))?.focus();
   }
+
+  root.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || (!pinned && !editing)) return;
+    // Kept from the page-wide shortcut, which would also recenter the camera.
+    event.stopPropagation();
+    const back = editing ? 'gear' : `chip:${pinned}`;
+    pinned = undefined;
+    editing = false;
+    render(back);
+  });
 
   // A click anywhere else closes whatever is pinned open.
   document.addEventListener('click', (event) => {

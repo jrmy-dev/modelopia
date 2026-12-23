@@ -1,5 +1,6 @@
 import type { AgentState } from '../../shared/protocol.ts';
 import { ICONS } from './icons.ts';
+import { readStore, writeStore } from './storage.ts';
 
 const STORAGE_KEY = 'modelopia.alerts';
 /** A turn shorter than this ends without a word: you were probably still watching. */
@@ -12,7 +13,8 @@ const LONG_TURN_MS = 60_000;
 export class Alerts {
   private button: HTMLElement;
   private focus: (sessionKey: string) => void;
-  private enabled = localStorage.getItem(STORAGE_KEY) === 'on';
+  // The demo hides the bell: a value saved before that must not leave it ringing out of reach.
+  private enabled = import.meta.env.MODE !== 'demo' && readStore(STORAGE_KEY) === 'on';
   private audio: AudioContext | undefined;
   private icon: HTMLLinkElement;
   private waiting = new Set<string>();
@@ -44,11 +46,11 @@ export class Alerts {
   /** Must run from a click or key press: browsers only allow sound and notification requests then. */
   toggle(): void {
     this.enabled = !this.enabled;
-    localStorage.setItem(STORAGE_KEY, this.enabled ? 'on' : 'off');
+    writeStore(STORAGE_KEY, this.enabled ? 'on' : 'off');
     if (this.enabled) {
       this.unlockAudio();
       // Phones reaching the server over plain http on the network have no notifications at all.
-      if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission();
+      if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission().then(() => this.render());
       this.chime([660, 880]);
     }
     this.render();
@@ -90,18 +92,32 @@ export class Alerts {
     this.icon.href = waitingNow.size ? this.icons.alert : this.icons.calm;
   }
 
+  /**
+   * Calms the tab while the server is out of reach, where its count may no longer be true. The
+   * waiting set is kept, so the snapshot on reconnect does not chime again for the same sessions.
+   */
+  resetTab(): void {
+    document.title = 'Modelopia';
+    this.icon.href = this.icons.calm;
+  }
+
   private announce(message: string, sessionKey: string, notes: number[]): void {
     if (!this.enabled) return;
     this.chime(notes);
     // No point interrupting someone who is already looking at the page.
     if (document.visibilityState === 'visible' && document.hasFocus()) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const notification = new Notification('Modelopia', { body: message, icon: this.icons.alert, tag: sessionKey });
-    notification.onclick = () => {
-      window.focus();
-      this.focus(sessionKey);
-      notification.close();
-    };
+    // Android Chrome only shows notifications through a service worker: its constructor throws.
+    try {
+      const notification = new Notification('Modelopia', { body: message, icon: this.icons.alert, tag: sessionKey });
+      notification.onclick = () => {
+        window.focus();
+        this.focus(sessionKey);
+        notification.close();
+      };
+    } catch {
+      // The chime has already played.
+    }
   }
 
   /** A soft run of bell-like notes. */
@@ -129,7 +145,12 @@ export class Alerts {
 
   private render(): void {
     this.button.innerHTML = this.enabled ? ICONS.bell : ICONS.bellOff;
-    this.button.title = this.enabled ? 'Alerts on: chime and notification when an agent needs you or finishes (M)' : 'Alerts muted (M)';
+    const notifies = 'Notification' in window && Notification.permission === 'granted';
+    this.button.title = !this.enabled
+      ? 'Alerts muted (M)'
+      : notifies
+        ? 'Alerts on: chime and notification when an agent needs you or finishes (M)'
+        : 'Alerts on: chime only (notifications blocked by the browser) (M)';
     this.button.setAttribute('aria-label', 'Alerts');
     this.button.setAttribute('aria-pressed', String(this.enabled));
   }

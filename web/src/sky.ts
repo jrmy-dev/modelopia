@@ -241,9 +241,10 @@ export class Sky {
     this.sinceUpdate = Infinity;
   }
 
-  update(dt: number, pixelRatio: number): void {
+  /** `still` (reduced motion) holds the stars' twinkle. */
+  update(dt: number, pixelRatio: number, still: boolean): void {
     const stars = (this.stars.material as THREE.ShaderMaterial).uniforms;
-    stars.time!.value += dt;
+    if (!still) stars.time!.value += dt;
     stars.pixelRatio!.value = pixelRatio;
     this.sinceUpdate += dt;
     if (this.sinceUpdate < 5) return;

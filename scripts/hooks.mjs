@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Registers or removes the Modelopia hook in each CLI's user config.
 // Usage: node scripts/hooks.mjs <install|uninstall|status> [--dry-run]
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HOOK_SCRIPT = resolve(import.meta.dirname, '..', 'hooks', 'hook.mjs').replaceAll('\\', '/');
 const OPENCODE_PLUGIN = pathToFileURL(resolve(import.meta.dirname, '..', 'hooks', 'opencode.js')).href;
@@ -14,43 +15,77 @@ const BACKUP_SUFFIX = '.modelopia.bak';
 const AGY_ENTRY = 'modelopia';
 
 const command = (provider, event) => `node "${HOOK_SCRIPT}" ${provider}${event ? ` ${event}` : ''}`;
-const isOurs = (cmd) => typeof cmd === 'string' && /modelopia.*[\\/]hooks[\\/]hook\.mjs/i.test(cmd);
+// Recognised by shape too, so entries written from a checkout in any folder, or since moved, still go.
+export const isOurs = (cmd) =>
+  typeof cmd === 'string' &&
+  (/modelopia.*[\\/]hooks[\\/]hook\.mjs/i.test(cmd) || /[\\/]hooks[\\/]hook\.mjs"?\s+(claude|codex|antigravity|copilot)\b/.test(cmd));
 
-const isOurStatusLine = (cmd) => typeof cmd === 'string' && /modelopia.*[\\/]hooks[\\/]statusline\.mjs/i.test(cmd);
+// No match by shape here: a user's own hooks/statusline.mjs looks the same, and unwrapping it would drop it.
+export const isOurStatusLine = (cmd) =>
+  typeof cmd === 'string' && (cmd.includes(STATUSLINE_SCRIPT) || /modelopia.*[\\/]hooks[\\/]statusline\.mjs/i.test(cmd));
 
 // Claude Code only exposes plan limits to its status line command, so ours stands in front of the
 // user's own and hands the input over to it.
-function unwrapStatusLine(config) {
+export function unwrapStatusLine(config, previous) {
   if (!isOurStatusLine(config.statusLine?.command)) return;
-  let previous;
-  try {
-    previous = JSON.parse(readFileSync(PREVIOUS_STATUSLINE, 'utf8'));
-  } catch {}
   if (previous?.command) config.statusLine = previous;
   else delete config.statusLine;
 }
 
-function wrapStatusLine(config, dryRun) {
+/** Returns the status line to hand the input over to, or undefined when the saved one must stay. */
+export function wrapStatusLine(config) {
   const previous = config.statusLine;
-  if (!dryRun) {
-    mkdirSync(dirname(PREVIOUS_STATUSLINE), { recursive: true });
-    writeFileSync(PREVIOUS_STATUSLINE, JSON.stringify(previous ?? {}, null, 2));
-  }
   config.statusLine = { type: 'command', ...previous, command: `node "${STATUSLINE_SCRIPT}"` };
+  // Handing over to our own wrapper would make it run itself.
+  return isOurStatusLine(previous?.command) ? undefined : (previous ?? {});
 }
 
-const CLAUDE_EVENTS = [
+function readPreviousStatusLine() {
+  try {
+    return JSON.parse(readFileSync(PREVIOUS_STATUSLINE, 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+export const CLAUDE_EVENTS = [
   'SessionStart',
   'SessionEnd',
   'UserPromptSubmit',
   'PreToolUse',
   'PostToolUse',
   'PostToolUseFailure',
+  // Fires as soon as Claude asks; the permission_prompt notification only comes after about six seconds.
+  'PermissionRequest',
   'Notification',
   'Stop',
+  // Stop does not fire after an API error.
+  'StopFailure',
   'SubagentStart',
   'SubagentStop',
 ];
+// Stop does not fire after Esc either, but older Claude Code versions warn about an unknown hook event
+// on every start, so Interrupt waits for a version that knows it.
+const INTERRUPT_SINCE = [2, 1, 335];
+
+export function parseVersion(text) {
+  const match = /(\d+)\.(\d+)\.(\d+)/.exec(text ?? '');
+  return match ? match.slice(1).map(Number) : undefined;
+}
+
+function atLeast(version, minimum) {
+  for (let i = 0; i < minimum.length; i++) if (version[i] !== minimum[i]) return version[i] > minimum[i];
+  return true;
+}
+
+export const claudeEvents = (version) => (version && atLeast(version, INTERRUPT_SINCE) ? [...CLAUDE_EVENTS, 'Interrupt'] : CLAUDE_EVENTS);
+
+function claudeVersion() {
+  // Through a shell, so the .cmd shim an npm install leaves on Windows resolves too.
+  const result = spawnSync('claude --version', { shell: true, encoding: 'utf8', timeout: 10_000, windowsHide: true });
+  return parseVersion(result.stdout);
+}
+
 const CODEX_EVENTS = [
   'SessionStart',
   'SessionEnd',
@@ -92,21 +127,32 @@ const AGY_EVENTS = [
   { name: 'Stop', grouped: false },
 ];
 
-function stripGroups(config) {
+export function stripGroups(config) {
   const hooks = config.hooks;
-  if (!hooks || typeof hooks !== 'object') return;
+  if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) return;
   for (const [event, groups] of Object.entries(hooks)) {
     if (!Array.isArray(groups)) continue;
-    const kept = groups.filter((g) => !(Array.isArray(g?.hooks) && g.hooks.some((h) => isOurs(h?.command))));
+    // Only our handlers go: one the user put in the same group stays.
+    const kept = groups.filter((g) => {
+      if (!Array.isArray(g?.hooks)) return true;
+      const before = g.hooks.length;
+      g.hooks = g.hooks.filter((h) => !isOurs(h?.command));
+      return g.hooks.length > 0 || g.hooks.length === before;
+    });
     if (kept.length) hooks[event] = kept;
     else delete hooks[event];
   }
   if (!Object.keys(hooks).length) delete config.hooks;
 }
 
-function addGroups(config, events, provider, extra) {
+export function addGroups(config, events, provider, extra) {
   config.hooks ??= {};
+  if (typeof config.hooks !== 'object' || Array.isArray(config.hooks)) throw new Error('"hooks" is not an object');
   for (const event of events) {
+    if (config.hooks[event] !== undefined && !Array.isArray(config.hooks[event])) {
+      console.log(`  ${event}: skipped, its hooks are not a list`);
+      continue;
+    }
     // A permission hook that runs async could race the CLI's own prompt, and Codex runs SessionEnd
     // synchronously anyway (it warns otherwise), so both stay synchronous.
     const sync = event === 'PermissionRequest' || event === 'SessionEnd';
@@ -121,16 +167,26 @@ const TARGETS = [
     file: join(homedir(), '.claude', 'settings.json'),
     strip: (config) => {
       stripGroups(config);
-      unwrapStatusLine(config);
+      unwrapStatusLine(config, readPreviousStatusLine());
     },
     add: (config, dryRun) => {
-      addGroups(config, CLAUDE_EVENTS, 'claude');
-      wrapStatusLine(config, dryRun);
+      const version = claudeVersion();
+      const events = claudeEvents(version);
+      if (!events.includes('Interrupt')) {
+        const found = version ? `found ${version.join('.')}` : 'version not found';
+        console.log(`Claude Code: Interrupt not registered, it needs ${INTERRUPT_SINCE.join('.')} or later (${found}); install again after updating`);
+      }
+      addGroups(config, events, 'claude');
+      const previous = wrapStatusLine(config);
+      if (previous && !dryRun) {
+        mkdirSync(dirname(PREVIOUS_STATUSLINE), { recursive: true });
+        writeFileSync(PREVIOUS_STATUSLINE, JSON.stringify(previous, null, 2));
+      }
     },
   },
   {
     name: 'Codex CLI',
-    file: join(homedir(), '.codex', 'hooks.json'),
+    file: join(process.env.CODEX_HOME || join(homedir(), '.codex'), 'hooks.json'),
     strip: stripGroups,
     add: (config) => addGroups(config, CODEX_EVENTS, 'codex', { async: true }),
   },
@@ -169,54 +225,80 @@ const TARGETS = [
   },
 ];
 
+function runTarget(target, action, dryRun) {
+  const existed = existsSync(target.file);
+  const original = existed ? readFileSync(target.file, 'utf8') : '';
+  let config;
+  try {
+    config = target.script || !original.trim() ? {} : JSON.parse(original);
+  } catch {
+    console.log(`${target.name}: skipped, ${target.file} is not valid JSON`);
+    return;
+  }
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    console.log(`${target.name}: skipped, ${target.file} is not a JSON object`);
+    return;
+  }
+
+  if (action === 'status') {
+    const installed = original.includes(target.script ? OPENCODE_PLUGIN : HOOK_SCRIPT);
+    console.log(`${target.name}: ${installed ? 'installed' : 'not installed'}`);
+    return;
+  }
+
+  if (target.ownFile && action === 'uninstall') {
+    console.log(`${target.name}: ${existed ? `${dryRun ? 'would remove' : 'removed'} ${target.file}` : 'nothing to change'}`);
+    if (existed && !dryRun) rmSync(target.file);
+    return;
+  }
+
+  let next = target.script;
+  if (!next) {
+    target.strip(config);
+    if (action === 'install') target.add(config, dryRun);
+    next = `${JSON.stringify(config, null, 2)}\n`;
+  }
+  if (next === original || (!existed && action === 'uninstall')) {
+    console.log(`${target.name}: nothing to change`);
+    return;
+  }
+  console.log(`${target.name}: ${dryRun ? 'would update' : 'updated'} ${target.file}`);
+  if (dryRun) return;
+
+  mkdirSync(dirname(target.file), { recursive: true });
+  if (existed && !target.ownFile && !existsSync(target.file + BACKUP_SUFFIX)) {
+    copyFileSync(target.file, target.file + BACKUP_SUFFIX);
+  }
+  writeFileSync(target.file, next);
+}
+
 function run(action, dryRun) {
   for (const target of TARGETS) {
-    const existed = existsSync(target.file);
-    const original = existed ? readFileSync(target.file, 'utf8') : '';
-    let config;
+    // One odd config must not leave the CLIs after it untouched.
     try {
-      config = target.script || !original.trim() ? {} : JSON.parse(original);
-    } catch {
-      console.log(`${target.name}: skipped, ${target.file} is not valid JSON`);
-      continue;
+      runTarget(target, action, dryRun);
+    } catch (error) {
+      console.log(`${target.name}: skipped (${error.message})`);
     }
-
-    if (action === 'status') {
-      const installed = original.includes(target.script ? OPENCODE_PLUGIN : HOOK_SCRIPT);
-      console.log(`${target.name}: ${installed ? 'installed' : 'not installed'}`);
-      continue;
-    }
-
-    if (target.ownFile && action === 'uninstall') {
-      console.log(`${target.name}: ${existed ? `${dryRun ? 'would remove' : 'removed'} ${target.file}` : 'nothing to change'}`);
-      if (existed && !dryRun) rmSync(target.file);
-      continue;
-    }
-
-    let next = target.script;
-    if (!next) {
-      target.strip(config);
-      if (action === 'install') target.add(config, dryRun);
-      next = `${JSON.stringify(config, null, 2)}\n`;
-    }
-    if (next === original || (!existed && action === 'uninstall')) {
-      console.log(`${target.name}: nothing to change`);
-      continue;
-    }
-    console.log(`${target.name}: ${dryRun ? 'would update' : 'updated'} ${target.file}`);
-    if (dryRun) continue;
-
-    mkdirSync(dirname(target.file), { recursive: true });
-    if (existed && !target.ownFile && !existsSync(target.file + BACKUP_SUFFIX)) {
-      copyFileSync(target.file, target.file + BACKUP_SUFFIX);
-    }
-    writeFileSync(target.file, next);
   }
 }
 
-const [action, ...flags] = process.argv.slice(2);
-if (!['install', 'uninstall', 'status'].includes(action)) {
-  console.log('Usage: node scripts/hooks.mjs <install|uninstall|status> [--dry-run]');
-  process.exit(1);
+// Tests import this file for its config logic: only a direct run touches the real configs.
+function isMain() {
+  try {
+    const entry = realpathSync(process.argv[1]);
+    const self = fileURLToPath(import.meta.url);
+    return process.platform === 'win32' ? entry.toLowerCase() === self.toLowerCase() : entry === self;
+  } catch {
+    return false;
+  }
 }
-run(action, flags.includes('--dry-run'));
+
+if (isMain()) {
+  const [action, ...flags] = process.argv.slice(2);
+  if (!['install', 'uninstall', 'status'].includes(action)) {
+    console.log('Usage: node scripts/hooks.mjs <install|uninstall|status> [--dry-run]');
+    process.exit(1);
+  }
+  run(action, flags.includes('--dry-run'));
+}
