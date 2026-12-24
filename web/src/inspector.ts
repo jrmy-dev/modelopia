@@ -1,18 +1,30 @@
-import type { AgentState } from '../../shared/protocol.ts';
-import { PROVIDER_NAMES, shortModel } from './look.ts';
+import type { AgentState, ProviderId } from '../../shared/protocol.ts';
+import { ICONS } from './icons.ts';
+import { cliLogo } from './logos.ts';
+import { PROVIDER_COLORS, PROVIDER_NAMES, shortModel } from './look.ts';
 
 /** Steps kept per agent: enough to see what it went through lately, without growing all day. */
 const HISTORY_LENGTH = 40;
 
+/** How a step's dot is drawn on the timeline: pauses are hollow, waiting is amber. */
+type StepKind = 'tool' | 'think' | 'idle' | 'wait';
+
 interface Step {
   at: number;
   text: string;
+  kind: StepKind;
 }
 
 function describe(agent: AgentState): string {
   if (agent.needsUser) return 'Waiting for you';
   const doing = agent.tool ?? agent.activity;
   return [doing.charAt(0).toUpperCase() + doing.slice(1), agent.target].filter(Boolean).join(' ');
+}
+
+function kindOf(agent: AgentState): StepKind {
+  if (agent.needsUser) return 'wait';
+  if (agent.tool) return 'tool';
+  return agent.activity === 'idle' ? 'idle' : agent.activity === 'thinking' ? 'think' : 'tool';
 }
 
 function clock(at: number): string {
@@ -51,8 +63,10 @@ export class Inspector {
   private shown: string | undefined;
   private left = false;
   // Built once and only updated: rebuilt nodes would drop the keyboard focus on the close button.
+  private mark = element('span', 'mark');
+  private markProvider: ProviderId | undefined;
   private title = element('b', '');
-  private closeButton = element('button', 'icon', '×');
+  private closeButton = element('button', 'icon');
   private about = element('p', 'about');
   private now = element('p', 'now');
   private seen = element('p', 'about');
@@ -62,6 +76,7 @@ export class Inspector {
   constructor(root: HTMLElement, onClose: (sessionKey: string) => void) {
     this.root = root;
     this.onClose = onClose;
+    this.closeButton.innerHTML = ICONS.close;
     this.closeButton.type = 'button';
     this.closeButton.title = 'Close (Esc)';
     this.closeButton.setAttribute('aria-label', 'Close');
@@ -69,7 +84,7 @@ export class Inspector {
     // Only what the agent is doing is announced, not the whole card or its ticking "Updated" line.
     this.now.setAttribute('aria-live', 'polite');
     const header = element('header', '');
-    header.append(this.title, this.closeButton);
+    header.append(this.mark, this.title, this.closeButton);
     root.replaceChildren(header, this.about, this.now, this.seen, this.steps, element('p', 'about', 'History starts when this page was opened.'));
     setInterval(() => {
       if (this.shown) this.render();
@@ -85,7 +100,7 @@ export class Inspector {
     const steps = this.history.get(agent.id) ?? [];
     const text = describe(agent);
     if (steps.at(-1)?.text !== text) {
-      steps.push({ at: agent.updatedAt, text });
+      steps.push({ at: agent.updatedAt, text, kind: kindOf(agent) });
       if (steps.length > HISTORY_LENGTH) steps.shift();
       this.history.set(agent.id, steps);
     }
@@ -139,6 +154,14 @@ export class Inspector {
     if (!agent) return;
     this.root.hidden = false;
 
+    if (agent.provider !== this.markProvider) {
+      this.markProvider = agent.provider;
+      const logo = cliLogo(agent.provider, PROVIDER_NAMES[agent.provider]);
+      // The line below the title already names the CLI for a screen reader.
+      logo.alt = '';
+      this.mark.replaceChildren(logo);
+      this.root.style.setProperty('--accent', PROVIDER_COLORS[agent.provider]);
+    }
     setText(this.title, agent.parentId ? (agent.agentType ?? 'Helper') : (shortModel(agent.model) ?? PROVIDER_NAMES[agent.provider]));
     setText(
       this.about,
@@ -151,7 +174,7 @@ export class Inspector {
     const steps = this.history.get(agent.id) ?? [];
     this.steps.replaceChildren(
       ...[...steps].reverse().map((step) => {
-        const row = element('li', '');
+        const row = element('li', step.kind);
         row.append(element('time', '', clock(step.at)), element('span', '', step.text));
         return row;
       }),

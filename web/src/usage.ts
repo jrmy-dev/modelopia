@@ -129,6 +129,11 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
   function chip(entry: UsageEntry): HTMLElement {
     const left = entry.windows.map((window) => 100 - window.usedPercent);
     const node = element('div', `chip${pinned === entry.id ? ' pinned' : ''}`);
+    if (left.length) {
+      node.style.setProperty('--left', `${left[0]}%`);
+      node.style.setProperty('--level', levelColor(left[0]!));
+    }
+    node.classList.toggle('stale', ageLabel(entry) !== undefined);
     node.addEventListener('click', () => {
       pinned = pinned === entry.id ? undefined : entry.id;
       editing = false;
@@ -214,7 +219,12 @@ export function createUsageDock(root: HTMLElement, hub: UsageHub): (entries: Usa
     const visible = all.filter((entry) => !preferences.hidden.includes(entry.id));
     hub.setUsage(visible);
     root.hidden = entries.length === 0;
+    // Popovers already open before the rebuild must not play their entrance again.
+    const open = [...root.querySelectorAll<HTMLElement>('.chip')]
+      .filter((node) => node.matches('.pinned') || (!node.matches('.gear') && (node.matches(':hover') || node.querySelector(':focus-visible'))))
+      .map((node) => node.querySelector<HTMLElement>('[data-focus]')?.dataset.focus);
     root.replaceChildren(...visible.map(chip), settings(all));
+    for (const key of open) if (key) root.querySelector(`[data-focus="${CSS.escape(key)}"]`)?.parentElement?.classList.add('instant');
     // Every rebuild replaces the controls, which would drop the keyboard focus on the page body.
     if (restore === undefined) return;
     const controls = [...root.querySelectorAll<HTMLButtonElement>('[data-focus]')];

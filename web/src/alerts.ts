@@ -23,6 +23,9 @@ export class Alerts {
     calm: `${import.meta.env.BASE_URL}favicon-32.png`,
     alert: `${import.meta.env.BASE_URL}favicon-alert-32.png`,
   };
+  /** Waiting count the tab shows, read again once the badge's image has loaded. */
+  private tabCount = 0;
+  private badge: { image?: HTMLImageElement; count?: number; url?: string } = {};
 
   constructor(button: HTMLElement, focus: (sessionKey: string) => void) {
     this.button = button;
@@ -89,7 +92,41 @@ export class Alerts {
     for (const sessionKey of [...this.busySince.keys()]) if (!mains.has(sessionKey)) this.busySince.delete(sessionKey);
 
     document.title = waitingNow.size ? `(${waitingNow.size}) Modelopia` : 'Modelopia';
-    this.icon.href = waitingNow.size ? this.icons.alert : this.icons.calm;
+    this.tabCount = waitingNow.size;
+    this.icon.href = waitingNow.size >= 2 ? (this.badged(waitingNow.size) ?? this.icons.alert) : waitingNow.size ? this.icons.alert : this.icons.calm;
+  }
+
+  /**
+   * The amber icon with the waiting count drawn on, for when one glance at the tab should say how
+   * many; undefined until its image has loaded. Cached, since this runs on every server message.
+   */
+  private badged(count: number): string | undefined {
+    if (count === this.badge.count) return this.badge.url;
+    if (!this.badge.image) {
+      this.badge.image = new Image();
+      this.badge.image.onload = () => {
+        if (this.tabCount >= 2) this.icon.href = this.badged(this.tabCount) ?? this.icons.alert;
+      };
+      this.badge.image.src = this.icons.alert;
+    }
+    if (!this.badge.image.complete || !this.badge.image.naturalWidth) return undefined;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext('2d');
+    if (!context) return undefined;
+    context.drawImage(this.badge.image, 0, 0, 32, 32);
+    context.fillStyle = '#c23b2e';
+    context.beginPath();
+    context.arc(23, 23, 9, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#fff';
+    context.font = '700 14px "Nunito Variable", sans-serif';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    // Squeezed rather than spilling out of the disc.
+    context.fillText(count > 9 ? '9+' : String(count), 23, 24, 15);
+    this.badge = { ...this.badge, count, url: canvas.toDataURL() };
+    return this.badge.url;
   }
 
   /**
@@ -97,6 +134,7 @@ export class Alerts {
    * waiting set is kept, so the snapshot on reconnect does not chime again for the same sessions.
    */
   resetTab(): void {
+    this.tabCount = 0;
     document.title = 'Modelopia';
     this.icon.href = this.icons.calm;
   }

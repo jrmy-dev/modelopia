@@ -5,6 +5,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { AgentState, ServerMessage } from '../../shared/protocol.ts';
 import { Alerts } from './alerts.ts';
 import { Assets } from './assets.ts';
+import { installAtmosphere } from './atmosphere.ts';
+import { setGroundBlobs, setNight } from './character.ts';
 import { UsageHub } from './hub.ts';
 import { ICONS } from './icons.ts';
 import { Inspector } from './inspector.ts';
@@ -15,6 +17,9 @@ import { createSettingsPanel, loadSettings, showNetworkAddresses, type Settings 
 import { Sky } from './sky.ts';
 import { readStore, writeStore } from './storage.ts';
 import { createUsageDock } from './usage.ts';
+
+// Before anything can compile: a program built without it would miss the sky fog and rim light.
+installAtmosphere();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 // Neutral rather than AgX: it keeps the CLI colours of flags and bodies recognisable.
@@ -91,6 +96,7 @@ function recenter(): void {
   focusedSession = undefined;
   autoFrame = true;
   wake();
+  markFollowed();
 }
 document.getElementById('recenter')!.innerHTML = ICONS.recenter;
 document.getElementById('recenter')!.addEventListener('click', recenter);
@@ -143,6 +149,14 @@ for (let i = 0; i < 9; i++) {
 }
 
 const sky = new Sky(scene, assets, sun, ambient);
+// The library's white also dresses mushrooms and stations: the clouds get their own copy to blush at dusk.
+for (const cloud of clouds) {
+  cloud.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    sky.cloudMaterial ??= (node.material as THREE.MeshStandardMaterial).clone();
+    node.material = sky.cloudMaterial;
+  });
+}
 const hub = new UsageHub(assets);
 scene.add(hub.group);
 
@@ -223,7 +237,22 @@ function focusSession(sessionKey: string): void {
   focusedSession = sessionKey;
   autoFrame = true;
   wake();
+  markFollowed();
 }
+
+/** Marks the row of the island the camera follows, without rebuilding the list. */
+function markFollowed(): void {
+  // Not sessionsEl: recenter() can run from a click while the models still load, before it exists.
+  for (const row of document.querySelectorAll<HTMLElement>('#sessions li')) {
+    if (row.dataset.session === focusedSession) row.setAttribute('aria-current', 'true');
+    else row.removeAttribute('aria-current');
+  }
+}
+
+/** When each session started waiting: rows are rebuilt on every message, so the pulse resumes where it was. */
+const pulsed = new Map<string, number>();
+/** Three 1.6 s pings (index.html). */
+const PULSE_MS = 4800;
 
 const sessionName = (main: AgentState) => main.project ?? PROVIDER_NAMES[main.provider];
 const alerts = new Alerts(document.getElementById('alerts')!, focusSession);
@@ -234,6 +263,7 @@ function renderHud(): void {
   emptyEl.hidden = mains.length > 0;
   // Rows are rebuilt on every message: keep the keyboard focus on the same session's row.
   const focusedRow = (document.activeElement as HTMLElement | null)?.dataset.session;
+  const waiting = new Set<string>();
   sessionsEl.replaceChildren(
     ...mains.map((main, index) => {
       const team = [...agents.values()].filter((a) => a.sessionKey === main.sessionKey);
@@ -242,6 +272,9 @@ function renderHud(): void {
       li.tabIndex = 0;
       li.setAttribute('role', 'button');
       li.title = index < 9 ? `Look at this island (${index + 1})` : 'Look at this island';
+      li.style.setProperty('--accent', PROVIDER_COLORS[main.provider]);
+      li.classList.toggle('idle', team.every((a) => a.activity === 'idle'));
+      if (main.sessionKey === focusedSession) li.setAttribute('aria-current', 'true');
       li.addEventListener('click', () => focusSession(main.sessionKey));
       li.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -277,11 +310,21 @@ function renderHud(): void {
         alert.title = 'Waiting for you';
         alert.setAttribute('role', 'img');
         alert.setAttribute('aria-label', alert.title);
+        waiting.add(main.sessionKey);
+        const now = performance.now();
+        const start = pulsed.get(main.sessionKey) ?? now;
+        pulsed.set(main.sessionKey, start);
+        if (now - start < PULSE_MS) {
+          alert.classList.add('fresh');
+          // Negative delay: a rebuilt row picks the pulse up mid-way instead of restarting it.
+          alert.style.animationDelay = `${start - now}ms`;
+        }
         li.append(alert);
       }
       return li;
     }),
   );
+  for (const key of pulsed.keys()) if (!waiting.has(key)) pulsed.delete(key);
   if (focusedRow) sessionRow(focusedRow)?.focus();
   // Last, so a failing alert can never leave the session list unrendered.
   alerts.update(agents.values(), sessionName);
@@ -343,9 +386,11 @@ function applySettings(next: Settings): void {
   alerts.volume = next.volume;
   // castShadow rather than shadowMap.enabled: switching the latter would recompile every material.
   sun.castShadow = next.quality !== 'low';
+  setGroundBlobs(next.quality === 'low');
   resize();
   maxFps = next.quality === 'high' ? 0 : 30;
   document.body.classList.toggle('calm', calm());
+  document.body.classList.toggle('low', next.quality === 'low');
   wake();
 }
 
@@ -467,6 +512,10 @@ function fitShadow(dt: number): void {
   sun.position.copy(shadowCentre).addScaledVector(lightDirection, SHADOW_DISTANCE);
 }
 
+const themeMeta = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
+/** Set once the first frame is on screen, so the page can fade its loading state out. */
+let ready = false;
+
 const clock = new THREE.Clock();
 let frame = 0;
 let lastFrame = 0;
@@ -492,15 +541,20 @@ renderer.setAnimationLoop((now) => {
     if (island.gone) {
       island.dispose();
       islands.delete(key);
-      if (focusedSession === key) focusedSession = undefined;
+      if (focusedSession === key) {
+        focusedSession = undefined;
+        markFollowed();
+      }
     }
   }
   hub.update(dt, t, still);
   sky.update(dt, renderer.getPixelRatio(), still);
   setFireGlow(sky.night);
+  setNight(sky.night);
   // Two thresholds, so dusk does not flicker the panels between their day and night looks.
   if (sky.night > 0.6 !== document.body.classList.contains('night') && (sky.night > 0.6 || sky.night < 0.4)) {
     document.body.classList.toggle('night', sky.night > 0.6);
+    themeMeta?.setAttribute('content', sky.night > 0.6 ? '#141a33' : '#8ecbff');
   }
   for (const cloud of clouds) {
     if (!still) cloud.position.x += dt * 0.6;
@@ -514,4 +568,8 @@ renderer.setAnimationLoop((now) => {
   fitShadow(dt);
   controls.update();
   renderer.render(scene, camera);
+  if (!ready) {
+    ready = true;
+    document.body.classList.add('ready');
+  }
 });

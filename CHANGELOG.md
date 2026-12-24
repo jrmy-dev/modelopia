@@ -6,7 +6,47 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Far islands and clouds fade into the colour of the sky behind them, and characters, trees and
+  clouds get a thin edge light tinted by the hour, so silhouettes stay readable at night.
+- A golden hour after sunrise and before sunset, cooler daytime shadows, a warm glow around the
+  low sun and clouds that blush at dusk. Stars are no longer drawn by day.
+- Lamps, lit windows and crystals glow after dusk and read as off by day; lanterns get a warm
+  halo at night.
+- Island particles are soft dots: petals, leaves and snow tumble, meadow and oasis motes become
+  fireflies at night, and embers rise from every campfire.
+- Tree crowns sway in a slow breeze, the island pennant flutters, and new islands land with a
+  small springy overshoot.
+- Characters ease from one pose to the next, a main agent hops when its turn ends, and a session
+  left idle for a few minutes (less at night) dozes off with a drifting "z".
+- On Low quality, characters standing on the ground get a soft contact shadow, and the parachute
+  landing marker is a soft smudge.
+- The usage jars' liquid tilts gently, shows a lighter level line and has small rising bubbles.
+- Characters' eyes have highlights, the campfire has side flames, and the flag is a swallowtail
+  pennant.
+- Island undersides have hanging roots, vines and grass drips, and the rock darkens toward the tip.
+- Round trees carry fruit or blossoms in the biome colour, and the pond has cattails and a lily.
+- Rocks, foliage and trunks have a subtle hand-painted facet shading.
+- The lantern has an iron cage, the library's book has two pages and a ribbon, the console shows
+  lines of code, and the observatory door has a knob.
+- Each usage chip shows a thin green, amber or red bar of what is left, dimmed when the reading is
+  more than 15 minutes old.
+- The agent card shows its CLI mark and colour, and its history is a timeline: solid dots for
+  tools, hollow ones for thinking or idle, amber for waiting. Only the history scrolls.
+- A session that starts waiting for you pulses its badge a few times.
+- While the islands load, a "Gathering the islands…" hint appears, then the world fades in.
+- On Android the browser bar follows the sky, and the favicon shows how many sessions are waiting
+  when there are two or more.
+
 ### Changed
+
+- The panels share a frosted glass with a thin lit edge, and their controls (slider, checkbox,
+  menus, scrollbars) follow day and night. On Low quality they drop the background blur.
+- Session rows highlight under the cursor, the followed island's row gets a bar in its CLI colour,
+  and idle sessions are quieter.
+- Buttons and chips respond to hover and press, and popovers, settings and the agent card fade in.
+  All instant with reduced animations, which also stops the sway, flutter, bubbles and embers.
 
 - New Claude Code hooks (`PermissionRequest`, `StopFailure`, and `Interrupt` on Claude Code
   2.1.335 or later): run `npm run hooks install` again to pick them up. The `!` and chime for a
