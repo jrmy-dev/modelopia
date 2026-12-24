@@ -22,6 +22,15 @@ export const ATMOSPHERE = {
 };
 
 /**
+ * Tints only the environment map's light. Since three r188 the hemisphere light also feeds
+ * `irradiance` and `radiance`, so the tint goes on the IBL terms where they are added, which
+ * matches the old `iblIrradiance` tint exactly on r187.
+ */
+export const TINTED_LIGHTS_FRAGMENT_MAPS = THREE.ShaderChunk.lights_fragment_maps
+  .replace('getIBLIrradiance( geometryNormal )', '( envTint * getIBLIrradiance( geometryNormal ) )')
+  .replace('radiance += iblRadiance;', 'radiance += envTint * iblRadiance;');
+
+/**
  * Fog that fades into the exact sky colour behind each fragment, a thin sky-coloured rim light
  * and reflections tinted by the hour. Installed on Material.prototype, so any material that sets
  * its own onBeforeCompile (wind, flutter, liquid...) must call this first or it silently loses
@@ -50,13 +59,10 @@ uniform vec3 skyTop; uniform vec3 skyMiddle; uniform vec3 skyBottom; uniform flo
   gl_FragColor.rgb = mix( gl_FragColor.rgb, atmoSky, fogFactor );
 #endif`,
     )
+    .replace('#include <lights_fragment_maps>', TINTED_LIGHTS_FRAGMENT_MAPS)
     .replace(
       '#include <lights_fragment_end>',
-      `#if defined( RE_IndirectSpecular ) && defined( USE_ENVMAP )
-  iblIrradiance *= envTint;
-  radiance *= envTint;
-#endif
-#include <lights_fragment_end>
+      `#include <lights_fragment_end>
 #if defined( RE_IndirectDiffuse )
   // Starts at 0.55 so island tops, seen at about 0.48 from the default view, stay unlit; the
   // albedo keeps provider hues and the baked AO keeps crevices dark.
