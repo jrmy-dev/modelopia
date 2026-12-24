@@ -1,7 +1,7 @@
 """Builds every Modelopia model and exports them to one GLB.
 
-Run with Blender, from the project root:
-    blender --background --python assets/build_assets.py -- [--preview]
+Run with Blender 4.2 or newer, from the project root:
+    blender --background --factory-startup --python-exit-code 1 --python assets/build_assets.py -- [--preview]
 
 Each asset is one object whose origin sits at its base, so the web app can clone it by name.
 """
@@ -23,6 +23,15 @@ PREVIEW_DIR = ROOT / "assets" / "preview"
 random.seed(7)
 # Random rotations of later details; their jitter still draws from the global stream.
 details = random.Random(11)
+
+
+def hashed(*keys):
+    """A repeatable value in [0, 1) for trims and tints added after the fact.
+
+    Drawing from the global or `details` stream here would shift every asset built afterwards.
+    """
+    s = sum(k * m for k, m in zip(keys, (12.9898, 78.233, 37.719, 4.581)))
+    return (math.sin(s) * 43758.5453) % 1.0
 
 # Must run before any material is created: it wipes every datablock.
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -62,6 +71,9 @@ def material(name, hex_color, emission=0.0, roughness=0.75, alpha=1.0):
                 setattr(mat, attr, value)
             except (AttributeError, TypeError):
                 pass
+    # Every primitive is a closed shell, so nothing shows its back faces: culling them saves fill and lets
+    # three.js cast shadows from back faces (less acne). Glass stays double-sided so the jar's far wall shows.
+    mat.use_backface_culling = alpha >= 1.0
     _materials[name] = mat
     return mat
 
@@ -92,7 +104,8 @@ class Asset:
         slot = self._slot(mat)
         for face in part.faces:
             face.material_index = slot
-            face.smooth = smooth
+            # N-gons are the flat cone caps: smoothing them bends their normals toward the sides.
+            face.smooth = smooth and len(face.verts) <= 4
         tmp = bpy.data.meshes.new("tmp")
         part.to_mesh(tmp)
         part.free()
@@ -143,7 +156,40 @@ class Asset:
             for j in range(minor_segments):
                 ni, nj = (i + 1) % len(rings), (j + 1) % minor_segments
                 part.faces.new((rings[i][j], rings[ni][j], rings[ni][nj], rings[i][nj]))
+        if not closed:
+            # Capped so the arc stays a closed shell under backface culling.
+            part.faces.new(rings[0])
+            part.faces.new(rings[-1])
         self._add(part, mat, loc, rot, scale, True)
+
+    def prism(self, outline, depth, loc, mat, rot=(0, 0, 0)):
+        """An (x, z) outline extruded along Y, for flat shapes no primitive gives."""
+        part = bmesh.new()
+        front = [part.verts.new((x, -depth / 2, z)) for x, z in outline]
+        back = [part.verts.new((x, depth / 2, z)) for x, z in outline]
+        part.faces.new(front)
+        part.faces.new(back[::-1])
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            part.faces.new((front[i], front[j], back[j], back[i]))
+        self._add(part, mat, loc, rot, (1, 1, 1), False)
+
+    def sheet(self, columns, thickness, mat):
+        """A thin closed shell through columns of (x, y, z) points, for cloth with a ripple baked in."""
+        part = bmesh.new()
+        front = [[part.verts.new((x, y - thickness / 2, z)) for x, y, z in col] for col in columns]
+        back = [[part.verts.new((x, y + thickness / 2, z)) for x, y, z in col] for col in columns]
+        rows = len(columns[0])
+        for i in range(len(columns) - 1):
+            for j in range(rows - 1):
+                part.faces.new((front[i][j], front[i + 1][j], front[i + 1][j + 1], front[i][j + 1]))
+                part.faces.new((back[i][j + 1], back[i + 1][j + 1], back[i + 1][j], back[i][j]))
+            for j in (0, rows - 1):
+                part.faces.new((front[i][j], back[i][j], back[i + 1][j], front[i + 1][j]))
+        for i in (0, len(columns) - 1):
+            for j in range(rows - 1):
+                part.faces.new((front[i][j], front[i][j + 1], back[i][j + 1], back[i][j]))
+        self._add(part, mat, (0, 0, 0), (0, 0, 0), (1, 1, 1), False)
 
     def build(self, parent=None, loc=(0, 0, 0)):
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces[:])
@@ -227,11 +273,23 @@ BOOK_COLORS = [
 HEAD_CENTER_Z = 0.40
 
 
-def eyes(parent, name, mat, front_y, spacing=0.15, z=HEAD_CENTER_Z + 0.02, size=(0.055, 0.035, 0.075)):
+EYE = material("eye", "#ffffff", roughness=0.35)
+# Eye object name -> how many leading vertices form the eyeball, which bake_ao paints ink.
+EYE_INK = {}
+
+
+def eyes(parent, name, mat, front_y, spacing=0.15, z=HEAD_CENTER_Z + 0.02, size=(0.055, 0.035, 0.075), glint=False):
     """Eyes stay separate objects so the app can blink them."""
     for side, x in (("l", -spacing), ("r", spacing)):
         eye = Asset(f"{name}_eye_{side}")
-        eye.sphere(1.0, (0, 0, 0), mat, scale=size, segments=12, rings=8)
+        eye.sphere(1.0, (0, 0, 0), EYE if glint else mat, scale=size, segments=12, rings=8)
+        if glint:
+            # Catchlights share the eyeball's white material, so they cost no extra draw call and blink with it;
+            # the ink comes from the vertex colours instead.
+            EYE_INK[eye.name] = len(eye.bm.verts)
+            sx, sy, sz = size
+            eye.sphere(0.36 * sx, (-0.3 * sx, -0.86 * sy, 0.38 * sz), EYE, scale=(1, 0.5, 1), segments=8, rings=6)
+            eye.sphere(0.16 * sx, (0.3 * sx, -0.9 * sy, -0.3 * sz), EYE, scale=(1, 0.5, 1), segments=6, rings=4)
         eye.build(parent=parent, loc=(x, front_y, z))
 
 
@@ -247,7 +305,7 @@ def head_claude():
         a.cone(0.06, 0.012, height, (x, 0, 0.74), CORAL_DARK, rot=(0, -lean, 0), segments=10)
     cheeks(a, -0.33)
     head = a.build()
-    eyes(head, "head_claude", INK, -0.385)
+    eyes(head, "head_claude", INK, -0.385, glint=True)
     return head
 
 
@@ -272,7 +330,7 @@ def head_gemini():
         a.ico(1.0, (0, 0, 1.03), GLOW_YELLOW, subdivisions=1, scale=scale)
     cheeks(a, -0.36)
     head = a.build()
-    eyes(head, "head_gemini", INK, -0.41)
+    eyes(head, "head_gemini", INK, -0.41, glint=True)
     return head
 
 
@@ -283,7 +341,7 @@ def head_other():
     a.sphere(0.09, (0.07, 0, 0.92), LEAF, scale=(1, 0.3, 0.55), rot=(0, 0.6, 0), segments=12, rings=8)
     cheeks(a, -0.33)
     head = a.build()
-    eyes(head, "head_other", INK, -0.385)
+    eyes(head, "head_other", INK, -0.385, glint=True)
     return head
 
 
@@ -372,8 +430,9 @@ def wreath():
 def beret():
     """Poet's beret with a quill for Sonnet."""
     a = Asset("beret")
-    a.sphere(0.36, (0.07, 0.02, 0.0), NAVY, scale=(1, 1, 0.34), segments=14, rings=8)
-    a.cone(0.02, 0.015, 0.07, (0.07, 0.02, 0.11), NAVY, segments=6)
+    # Raised and puffed so it covers the Claude head's tufts, which reach 0.22 above the head top.
+    a.sphere(0.36, (0.07, 0.02, 0.06), NAVY, scale=(1, 1, 0.5), segments=14, rings=8)
+    a.cone(0.02, 0.015, 0.07, (0.07, 0.02, 0.23), NAVY, segments=6)
     a.cone(0.012, 0.004, 0.5, (-0.3, 0.12, -0.12), CREAM, rot=(0.25, -0.5, 0), segments=5)
     a.sphere(1.0, (-0.44, 0.19, 0.2), WHITE, scale=(0.07, 0.02, 0.2), rot=(0.25, -0.5, 0), segments=8, rings=4)
     return a.build()
@@ -382,9 +441,10 @@ def beret():
 def sprout():
     """A single young shoot for Haiku: small and quick."""
     a = Asset("sprout")
-    a.cone(0.022, 0.016, 0.22, (0, 0, -0.02), LEAF_DARK, segments=6)
+    # Grows from the tip of the Claude head's centre tuft (0.22 up), which would otherwise swallow the stem.
+    a.cone(0.022, 0.016, 0.08, (0, 0, 0.2), LEAF_DARK, segments=6)
     for side in (-1, 1):
-        a.sphere(1.0, (side * 0.11, 0, 0.24), LEAF_LIGHT, scale=(0.12, 0.05, 0.035), rot=(0, -side * 0.5, 0), segments=8, rings=4)
+        a.sphere(1.0, (side * 0.11, 0, 0.29), LEAF_LIGHT, scale=(0.12, 0.05, 0.035), rot=(0, -side * 0.5, 0), segments=8, rings=4)
     return a.build()
 
 
@@ -422,8 +482,9 @@ def saturn_ring():
 def bolt():
     """Lightning for the Flash models."""
     a = Asset("bolt")
-    for x, z, lean in ((0.03, 0.3, -0.5), (-0.03, 0.17, 0.5), (0.03, 0.04, -0.5)):
-        a.box((0.09, 0.05, 0.2), (x, 0, z), GLOW_YELLOW, rot=(0, lean, 0))
+    # Off to the side: the gem head already carries a sparkle of the same colour on top.
+    outline = ((-0.02, 0.42), (0.1, 0.42), (0.03, 0.25), (0.1, 0.25), (-0.06, 0.0), (-0.01, 0.19), (-0.08, 0.19))
+    a.prism(outline, 0.05, (0.3, 0, -0.05), GLOW_YELLOW, rot=(0, 0.35, 0))
     return a.build()
 
 
@@ -485,8 +546,9 @@ def sun():
     """Same soft, rounded volumes as the clouds: a warm ball ringed by small puffs instead of spikes."""
     a = Asset("sun")
     a.ico(1.0, (0, 0, 0), SUN, subdivisions=3, smooth=True)
-    for i in range(9):
-        angle = 2 * math.pi * i / 9
+    # An even count, so big and small puffs alternate all the way round.
+    for i in range(10):
+        angle = 2 * math.pi * i / 10
         radius = 0.3 if i % 2 else 0.22
         a.ico(radius, (1.5 * math.cos(angle), 0, 1.5 * math.sin(angle)), SUN_RAY, subdivisions=2, smooth=True)
     return a.build()
@@ -505,10 +567,11 @@ def moon():
 # ---------------------------------------------------------------- world
 
 
-def island_top(a, sides):
+def island_top(a, sides, keep_clear=()):
     """The part every island shares: a flat walkable disc of radius 5 on a wedge of grass and dirt.
 
     The grass slab is wider than the dirt below it, so its lip overhangs and shades the cliff.
+    keep_clear lists headings (radians) where something else hangs off the side, so no root or vine goes there.
     """
     a.cone(5.05, 5.3, 0.3, (0, 0, -0.3), GRASS, segments=sides, smooth=False, jitter=0.07)
     a.cone(4.95, 5.1, 0.12, (0, 0, -0.38), GRASS_DARK, segments=sides, smooth=False, jitter=0.05)
@@ -518,6 +581,38 @@ def island_top(a, sides):
         vert.co.z = min(vert.co.z, -0.005)
     a.cone(5.0, 5.0, 0.02, (0, 0, -0.02), GRASS, segments=sides, smooth=False)
     a.cone(1.5, 1.5, 0.03, (0, 0, -0.015), GRASS_DARK, segments=14, smooth=False)
+    underside_trims(a, sides, keep_clear)
+
+
+def underside_trims(a, sides, keep_clear):
+    """Grass drips over the lip, and roots and vines hanging off the dirt band, so the slab edge isn't clean.
+
+    Everything comes from hashed() with no jitter: either RNG stream would reshuffle the strata, footings and books.
+    """
+    count = int(sides * 1.5)
+    for i in range(count):
+        angle = 2 * math.pi * (i + 0.6 * hashed(i, 3, sides) - 0.3) / count
+        r = 4.98 + 0.08 * hashed(i, 2, sides)
+        # Flattened and stretched along the lip: rounded drips read as grass, where cones read as teeth.
+        a.ico(0.11 + 0.06 * hashed(i, 1, sides), (r * math.cos(angle), r * math.sin(angle), -0.3), GRASS_DARK,
+              scale=(1.4, 1, 0.55), rot=(0, 0, angle + math.pi / 2), subdivisions=1)
+    for i in range(8):
+        angle = 2 * math.pi * (i + 0.6 * hashed(i, 4, sides)) / 8
+        if any(abs((angle - heading + math.pi) % (2 * math.pi) - math.pi) < 0.35 for heading in keep_clear):
+            continue
+        r = 4.72 + 0.1 * hashed(i, 5, sides)
+        top = Vector((r * math.cos(angle), r * math.sin(angle), -0.3))
+        length = 1.0 + 0.9 * hashed(i, 6, sides)
+        vine = i % 3 == 0
+        mat, (r0, r1, r2) = (LEAF_DARK, (0.06, 0.035, 0.006)) if vine else (DIRT, (0.07, 0.04, 0.008))
+        a.cone(r0, r1, length * 0.55, top, mat, rot=(math.pi, 0, 0), segments=5, smooth=False)
+        # The tip bends back toward the cliff, as if the root still clings to it.
+        bend = top - Vector((0, 0, length * 0.53))
+        a.cone(r1, r2, length * 0.5, bend, mat, rot=(math.pi + 0.35, 0, angle + math.pi / 2), segments=5, smooth=False)
+        if vine:
+            for k in range(3):
+                z = top.z - (0.25 + 0.3 * k) * length * 0.55
+                a.ico(0.06, (top.x * 1.008, top.y * 1.008, z), LEAF_DARK, scale=(1, 1, 0.6), subdivisions=1)
 
 
 def strata(a, r_bottom, r_top, depth, loc, segments, jitter, bands=5):
@@ -590,7 +685,7 @@ def island_c():
 def island_d():
     """Twin: a smaller rock rides alongside, joined by a ledge."""
     a = Asset("island_d")
-    island_top(a, 10)
+    island_top(a, 10, keep_clear=(math.atan2(-2.15, 4.95),))
     strata(a, 0.7, 4.5, 3.6, (0, 0, -4.7), segments=8, jitter=0.18)
     for x, y, z, r in ((-2.4, 1.8, -2.5, 1.0), (1.6, 2.4, -2.9, 0.8)):
         a.ico(r, (x, y, z), ROCK_DARK, subdivisions=1, scale=(1, 1, 1.4), jitter=0.12)
@@ -637,7 +732,16 @@ def library():
     # An open book on a small lectern invites the reader.
     a.cone(0.06, 0.06, 0.6, (0.0, -1.0, 0), WOOD_DARK, segments=8)
     a.box((0.5, 0.36, 0.05), (0, -1.0, 0.63), WOOD, rot=(0.35, 0, 0))
-    a.box((0.42, 0.28, 0.03), (0, -1.01, 0.67), CREAM, rot=(0.35, 0, 0))
+    lectern = Matrix.Rotation(0.35, 3, "X")
+    for side in (-1, 1):
+        # Each page rises toward its outer edge, so the book reads as open; lifted so the spine clears the lectern.
+        page = lectern @ Matrix.Rotation(-side * 0.12, 3, "Y")
+        a.box((0.2, 0.28, 0.025), Vector((0, -1.01, 0.67)) + lectern @ Vector((side * 0.105, 0, 0.009)), CREAM,
+              rot=page.to_euler())
+    # The bookmark ribbon slips out under the pages and drops off the lectern's front edge.
+    a.box((0.015, 0.045, 0.006), Vector((0, -1.0, 0.63)) + lectern @ Vector((0.01, -0.16, 0.028)), BOOK_COLORS[0],
+          rot=(0.35, 0, 0))
+    a.box((0.015, 0.01, 0.12), (0.01, -1.184, 0.535), BOOK_COLORS[0])
     # A small reading lamp on top of the shelves.
     a.cone(0.07, 0.06, 0.04, (0.6, 0.02, 1.77), COPPER_DARK, segments=8)
     a.sphere(0.06, (0.6, 0.02, 1.87), LAMP, scale=(1, 1, 1.25), segments=10, rings=6)
@@ -677,6 +781,10 @@ def console():
         a.box((0.08, 0.6, 0.68), (x, 0, 0.34), SLATE_DARK)
     a.box((1.0, 0.08, 0.62), (0, 0.18, 1.15), SLATE_DARK, bevel=0.03)
     a.box((0.9, 0.02, 0.52), (0, 0.135, 1.15), GLOW_GREEN)
+    # Lines of code on the monitor. They sink into the glow's front face (y 0.125) rather than float on it,
+    # so no face is coplanar with it and nothing z-fights.
+    for z, width in ((1.3, 0.5), (1.2, 0.32), (1.1, 0.6), (1.0, 0.25)):
+        a.box((width, 0.006, 0.025), (-0.36 + width / 2, 0.1245, z), SCREEN)
     a.box((0.12, 0.1, 0.16), (0, 0.2, 0.8), SLATE_DARK)
     a.box((0.6, 0.2, 0.03), (0, -0.15, 0.755), SCREEN, bevel=0.01)
     a.box((0.34, 0.6, 0.9), (1.05, 0.05, 0.45), SLATE_DARK, bevel=0.04)
@@ -688,7 +796,8 @@ def console():
 def observatory():
     a = Asset("observatory")
     footing(a, (2.1, 2.1), round_base=True, path_from=1.3)
-    a.cone(0.85, 0.8, 0.8, (0, 0, 0), STONE, segments=12, smooth=False)
+    # Half a segment of turn puts a flat face, not a corner, behind the door and each window.
+    a.cone(0.85, 0.8, 0.8, (0, 0, 0), STONE, rot=(0, 0, math.pi / 12), segments=12, smooth=False)
     # Slightly narrower than the drum's flat faces, so the hidden lower half can't poke through them.
     a.sphere(0.77, (0, 0, 0.8), COPPER, scale=(1, 1, 0.88), segments=16, rings=10)
     a.torus(0.8, 0.05, (0, 0, 0.8), COPPER_DARK, major_segments=16, minor_segments=6)
@@ -705,6 +814,7 @@ def observatory():
         a.box((0.04, 0.24, 0.3), (0.81 * x, 0.81 * y, 0.45), WOOD_DARK, rot=(0, 0, heading))
         a.box((0.05, 0.17, 0.22), (0.82 * x, 0.82 * y, 0.45), LAMP, rot=(0, 0, heading))
     a.box((0.3, 0.06, 0.5), (0, -0.8, 0.32), WOOD_DARK, bevel=0.02)
+    a.sphere(0.025, (0.08, -0.84, 0.32), GOLD, segments=6, rings=4)
     a.cone(0.13, 0.17, 1.1, (0, 0.1, 1.2), GEM_DARK, rot=(0.7, 0, 0), segments=12)
     a.torus(0.17, 0.03, (0, -0.61, 2.04), GOLD, rot=(0.7, 0, 0), major_segments=12, minor_segments=6)
     return a.build()
@@ -723,7 +833,12 @@ def campfire():
 
 def flame():
     a = Asset("flame")
-    a.cone(0.24, 0.0, 0.62, (0, 0, 0.12), FIRE, segments=7, smooth=False)
+    a.cone(0.24, 0.0, 0.62, (0, 0, 0.12), FIRE, rot=(0.06, -0.08, 0), segments=7, smooth=False)
+    # Side tongues licking outward give the fire a hand-drawn silhouette.
+    for angle, height, tilt in ((0.4, 0.42, 0.42), (2.5, 0.36, 0.5), (4.3, 0.3, 0.55)):
+        x, y = 0.12 * math.cos(angle), 0.12 * math.sin(angle)
+        a.cone(0.12, 0.0, height, (x, y, 0.1), FIRE, rot=(-tilt * math.sin(angle), tilt * math.cos(angle), 0), segments=6,
+               smooth=False)
     a.cone(0.14, 0.0, 0.38, (0.03, -0.02, 0.14), FIRE_CORE, segments=6, smooth=False)
     return a.build()
 
@@ -735,6 +850,13 @@ def tree():
     a.ico(0.45, (0.35, 0.1, 0.95), LEAF_DARK, subdivisions=1, jitter=0.04)
     a.ico(0.4, (-0.32, -0.12, 1.0), LEAF_DARK, subdivisions=1, jitter=0.04)
     a.ico(0.36, (0.05, 0.05, 1.75), LEAF_LIGHT, subdivisions=1, jitter=0.04)
+    # Fruit or blossoms in the biome accent (the petal role), at fixed spots on the crown lobes: (centre, radius,
+    # azimuth, elevation).
+    for cx, cy, cz, r, az, el in ((0, 0, 1.25, 0.62, -1.9, 0.3), (0, 0, 1.25, 0.62, -0.6, 0.55), (0, 0, 1.25, 0.62, 2.4, 0.2),
+                                  (0.35, 0.1, 0.95, 0.45, -0.9, -0.1), (-0.32, -0.12, 1.0, 0.4, -2.6, 0.15),
+                                  (0.05, 0.05, 1.75, 0.36, -1.4, 0.5), (0, 0, 1.25, 0.62, 1.0, 0.45)):
+        d = Vector((math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)))
+        a.ico(0.065, Vector((cx, cy, cz)) + d * r * 0.98, PETAL, subdivisions=1)
     return a.build()
 
 
@@ -798,6 +920,13 @@ def pond():
         a.ico(0.13 + (i % 2) * 0.04, (0.86 * math.cos(angle), 0.86 * math.sin(angle), 0.06), STONE,
               subdivisions=1, scale=(1, 1, 0.6), jitter=0.02)
     a.sphere(0.13, (0.25, -0.2, 0.03), LEAF, scale=(1, 1, 0.12), segments=8, rings=4)
+    # A flower on the lily pad and a clump of cattails on the far bank: (offset, height, lean).
+    a.cone(0.05, 0.0, 0.06, (0.25, -0.2, 0.04), PETAL, segments=5, smooth=False)
+    for dx, dy, h, lean in ((0.0, 0.0, 0.62, 0.05), (0.09, 0.05, 0.5, 0.18), (-0.07, 0.06, 0.45, -0.15)):
+        x, y = -0.62 + dx, 0.5 + dy
+        a.cone(0.014, 0.01, h, (x, y, 0.0), LEAF, rot=(0, lean, 0), segments=5, smooth=False)
+        tx, tz = x + math.sin(lean) * h * 0.82, math.cos(lean) * h * 0.82
+        a.cone(0.032, 0.032, 0.13, (tx, y, tz), DIRT, rot=(0, lean, 0), segments=6)
     return a.build()
 
 
@@ -806,7 +935,14 @@ def lantern():
     a.cone(0.13, 0.1, 0.12, (0, 0, 0), STONE, segments=6, smooth=False)
     a.cone(0.04, 0.04, 0.75, (0, 0, 0.12), IRON, segments=6)
     a.box((0.22, 0.22, 0.26), (0, 0, 1.0), LAMP, bevel=0.03)
-    a.cone(0.2, 0.0, 0.16, (0, 0, 1.13), IRON, segments=4, smooth=False)
+    # An iron cage around the light: corner bars, a tray under it and a finial on the roof.
+    for x in (-0.115, 0.115):
+        for y in (-0.115, 0.115):
+            a.box((0.03, 0.03, 0.28), (x, y, 1.0), IRON)
+    a.box((0.27, 0.27, 0.03), (0, 0, 0.86), IRON)
+    # Turned square to the box so its eaves cover the cage's corner bars.
+    a.cone(0.2, 0.0, 0.16, (0, 0, 1.13), IRON, rot=(0, 0, math.pi / 4), segments=4, smooth=False)
+    a.sphere(0.03, (0, 0, 1.31), IRON, segments=6, rings=4)
     return a.build()
 
 
@@ -845,8 +981,14 @@ def palm():
 def pumpkin():
     a = Asset("pumpkin")
     for x, y, r in ((0, 0, 0.24), (0.36, 0.1, 0.17), (-0.1, 0.34, 0.14)):
-        a.sphere(r, (x, y, r * 0.8), CARROT, scale=(1, 1, 0.8), segments=10, rings=6)
-        a.cone(0.025, 0.02, 0.08, (x, y, r * 1.5), LEAF_DARK, segments=5)
+        # A ring of overlapping lobes gives the ribs; the core fills the gaps between them. Centred low
+        # enough that the lobes' bottoms reach the ground.
+        a.sphere(r * 0.7, (x, y, r * 0.74), CARROT, segments=10, rings=6)
+        for k in range(8):
+            th = 2 * math.pi * k / 8
+            a.sphere(r * 0.55, (x + 0.42 * r * math.cos(th), y + 0.42 * r * math.sin(th), r * 0.74), CARROT,
+                     scale=(1.0, 0.7, 1.35), rot=(0, 0, th), segments=8, rings=6)
+        a.cone(0.025, 0.02, 0.08, (x, y, r * 1.4), LEAF_DARK, segments=5)
     return a.build()
 
 
@@ -862,8 +1004,21 @@ def flag():
     a = Asset("flag")
     a.cone(0.035, 0.03, 1.7, (0, 0, 0), WOOD_DARK, segments=6)
     a.sphere(0.06, (0, 0, 1.72), GOLD, segments=8, rings=6)
-    a.box((0.62, 0.03, 0.36), (0.33, 0, 1.45), material("cloth", "#ffffff"))
-    a.box((0.16, 0.03, 0.2), (0.7, 0, 1.45), _materials["cloth"], rot=(0, 0, 0))
+    # A swallowtail pennant drooping slightly from the pole. The baked ripple stays small and every column is kept:
+    # the app's flutter bends the cloth along x on top of it.
+    steps, notch = 7, 0.16
+    tip = 0.03 + 0.74
+    cols = []
+    for i in range(steps + 1):
+        u = i / steps
+        x = 0.03 + 0.74 * u
+        y = 0.02 * math.sin(u * 7.5) * u
+        sag = 0.03 * u
+        # The notch is deeper than one column, so the middle row of the columns before it steps back too and
+        # no quad folds over itself.
+        middle = min(x, tip - notch - 0.01 * (steps - i))
+        cols.append([(x, y, 1.27 + sag), (middle, y, 1.45 + sag * 0.5), (x, y, 1.63)])
+    a.sheet(cols, 0.025, material("cloth", "#ffffff"))
     return a.build()
 
 
@@ -931,6 +1086,17 @@ AIRBORNE = {"crown", "wizard_hat", "wreath", "beret", "sprout", "headphones", "p
             "neon_rings", "parachute"}
 AO_FLOOR = 0.55
 AO_RAYS = 24
+# Below this height the island rock darkens and cools toward its tip, so islands read as hanging in deep air.
+GRADIENT_TOP = -1.0
+GRADIENT_DEPTH = 0.4
+GRADIENT_TINT = (0.92, 0.94, 1.0)
+# Flat facets of these materials each get a slightly different value: the hand-painted low-poly look.
+FACET_TINT = {"rock", "rock_dark", "stone", "leaf", "leaf_dark", "leaf_light", "wood_dark", "dirt", "cactus"}
+FACET_DEPTH = 0.06
+# Foliage crowns are darker underneath, as if lit by the sky.
+CROWNS = {"tree", "pine", "bush", "palm"}
+CROWN_LEAVES = {"leaf", "leaf_dark", "leaf_light"}
+CROWN_BASE = 0.86
 
 
 def _hemisphere(count):
@@ -953,6 +1119,14 @@ def bake_ao(obj):
     values = [1.0] * (len(mesh.loops) * 4)
     name = obj.name
     if name in UNLIT_AO or not mesh.polygons:
+        attr.data.foreach_set("color", values)
+        return
+    if name in EYE_INK:
+        # bmesh keeps vertex order through to_mesh, so the eyeball is the leading vertices; the catchlights stay white.
+        ink = INK.diffuse_color[:3]
+        for li, loop in enumerate(mesh.loops):
+            if loop.vertex_index < EYE_INK[name]:
+                values[li * 4 : li * 4 + 3] = ink
         attr.data.foreach_set("color", values)
         return
 
@@ -980,9 +1154,26 @@ def bake_ao(obj):
                 blocked += 1.0 - dist / reach
         return blocked / len(hemisphere)
 
+    island = name.startswith("island_")
+    bottom = min(zs)
+    # Characters keep clean flat colours: provider hues must stay exact.
+    facets = not (name.startswith(("head_", "body_")) or name in AIRBORNE)
+    materials = [mat.name if mat else "" for mat in mesh.materials]
+    crown = None
+    if name in CROWNS:
+        leaf_z = [mesh.vertices[mesh.loops[li].vertex_index].co.z for poly in mesh.polygons
+                  if materials[poly.material_index] in CROWN_LEAVES for li in poly.loop_indices]
+        crown = (min(leaf_z), max(max(leaf_z) - min(leaf_z), 1e-6))
+
     smooth_cache = {}
     for poly in mesh.polygons:
         center = poly.center
+        mat = materials[poly.material_index]
+        # Hashed from the face centre, so every corner of a facet gets the same factor; rounded so float noise
+        # between builds can't reshuffle the facets.
+        facet = 1.0
+        if facets and not poly.use_smooth and mat in FACET_TINT:
+            facet = 1.0 - FACET_DEPTH * hashed(*(round(c, 3) for c in center))
         for li in poly.loop_indices:
             vi = mesh.loops[li].vertex_index
             co = mesh.vertices[vi].co
@@ -995,8 +1186,14 @@ def bake_ao(obj):
                 # Pull the origin slightly into its face so rays don't graze the neighbouring faces.
                 n = poly.normal
                 occ = occlusion(co.lerp(center, 0.05) + n * eps, n)
-            shade = 1.0 - (1.0 - AO_FLOOR) * min(1.0, occ * 1.6)
-            values[li * 4 : li * 4 + 3] = (shade, shade, shade)
+            shade = (1.0 - (1.0 - AO_FLOOR) * min(1.0, occ * 1.6)) * facet
+            if crown and mat in CROWN_LEAVES:
+                shade *= CROWN_BASE + (1.0 - CROWN_BASE) * min(1.0, max(0.0, (co.z - crown[0]) / crown[1]))
+            rgb = (shade, shade, shade)
+            if island and co.z < GRADIENT_TOP:
+                k = min(1.0, (GRADIENT_TOP - co.z) / max(GRADIENT_TOP - bottom, 1e-6)) ** 0.8
+                rgb = tuple(shade * (1.0 - GRADIENT_DEPTH * k) * (1.0 + (tint - 1.0) * k) for tint in GRADIENT_TINT)
+            values[li * 4 : li * 4 + 3] = rgb
     attr.data.foreach_set("color", values)
 
 
@@ -1047,7 +1244,10 @@ def setup_preview_lighting():
     scene.render.resolution_x = 1400
     scene.render.resolution_y = 800
     world = bpy.data.worlds.new("sky")
-    world.use_nodes = True
+    try:
+        world.use_nodes = True
+    except Exception:
+        pass
     background = world.node_tree.nodes.get("Background")
     background.inputs["Color"].default_value = srgb("#bfe3ff")
     background.inputs["Strength"].default_value = 1.0
@@ -1102,7 +1302,6 @@ def main():
     objects["moon"].location = (34, -20, 0)
     objects["liquid"].location = (6, -20, 0)
     objects["parachute"].location = (-1.95, -20, 1.6)
-    objects["crown"].location = ((0 - 1.5) * 1.3, -20, 1.52)
 
     for i, name in enumerate(("island_b", "island_c", "island_d")):
         objects[name].location = (-30 - i * 14, 30, 0)
@@ -1140,12 +1339,7 @@ def main():
                 eye = child.copy()
                 bpy.context.scene.collection.objects.link(eye)
                 eye.parent = copy
-        if accessory == "crown":
-            extra = objects[accessory].copy()
-            bpy.context.scene.collection.objects.link(extra)
-            extra.location = (x, -60, 0.70 + top)
-        else:
-            objects[accessory].location = (x, -60, 0.70 + top)
+        objects[accessory].location = (x, -60, 0.70 + top)
 
     show_vertex_colors()
     setup_preview_lighting()

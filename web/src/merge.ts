@@ -15,6 +15,8 @@ export function mergeStatic(group: THREE.Object3D): THREE.BufferGeometry[] {
   group.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh || node instanceof THREE.SkinnedMesh) return;
     if (Array.isArray(node.material) || Object.keys(node.geometry.morphAttributes).length > 0) return;
+    // A vertex shader that reads the mesh's own space (the flag's flutter) needs it left alone.
+    if ((node.material as THREE.Material).userData.keepLocal) return;
     const geometry = node.geometry as THREE.BufferGeometry;
     // Geometries only merge when they carry the same attributes the same way.
     const layout = Object.keys(geometry.attributes).sort().join(',') + (geometry.index ? ':indexed' : '');

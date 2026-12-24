@@ -62,6 +62,8 @@ body {
   opacity: 0;
   translate: 0 12px;
   pointer-events: none;
+  /* Keeps the invisible link out of the tab order; its transition holds it visible until the fade ends. */
+  visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {

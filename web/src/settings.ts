@@ -1,3 +1,5 @@
+import { writeStore } from './storage.ts';
+
 export type Theme = 'auto' | 'day' | 'night';
 export type Quality = 'high' | 'balanced' | 'low';
 export type Motion = 'system' | 'full' | 'reduced';
@@ -59,8 +61,8 @@ function checkbox(checked: boolean, onChange: (checked: boolean) => void): HTMLI
 export function createSettingsPanel(root: HTMLElement, settings: Settings, apply: (settings: Settings) => void): void {
   const change = (patch: Partial<Settings>) => {
     Object.assign(settings, patch);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     apply(settings);
+    writeStore(STORAGE_KEY, JSON.stringify(settings));
   };
 
   const latitude = document.createElement('input');

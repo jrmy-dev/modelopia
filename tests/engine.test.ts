@@ -273,3 +273,54 @@ test('a Claude launched by a Claude desktop session joins its island', () => {
   feed(engine, 'claude', 'SessionStart', { session_id: 'alone', host_session: 'alone', host_group: 'local_2', attended: false });
   assert.equal(engine.snapshot().find((a) => a.id === 'claude:alone')?.sessionKey, 'claude:alone', 'no known owner: it keeps its own island');
 });
+
+test('settle sends a cancelled Copilot guest home with its sub-agents', () => {
+  const engine = new Engine();
+  feed(engine, 'claude', 'SessionStart', { session_id: 'host' }, 10_000);
+  feed(engine, 'copilot', 'preToolUse', { session_id: 'g1', host_session: 'host', tool_name: 'bash' }, 10_000);
+  feed(engine, 'copilot', 'subagentStart', { session_id: 'g1', host_session: 'host', agent_id: 'a1' }, 10_000);
+
+  const removed = engine.settle('copilot', (id) => (id === 'g1' ? { kind: 'turn.end', at: 12_000 } : undefined), 19_000);
+  assert.deepEqual(removed, [{ type: 'remove', id: 'copilot:g1' }, { type: 'remove', id: 'copilot:g1:a1' }]);
+  assert.deepEqual(engine.snapshot().map((a) => a.id), ['claude:host']);
+});
+
+test('prune drops a silent sub-agent while its host keeps working', () => {
+  const engine = new Engine();
+  feed(engine, 'codex', 'SubagentStart', { session_id: 's', agent_id: 'lost' }, 0);
+  feed(engine, 'codex', 'SubagentStart', { session_id: 's', agent_id: 'busy' }, 0);
+  feed(engine, 'codex', 'PreToolUse', { session_id: 's', agent_id: 'busy', tool_name: 'shell' }, STALE_AFTER_MS);
+  feed(engine, 'codex', 'UserPromptSubmit', { session_id: 's' }, 2 * STALE_AFTER_MS - 1);
+
+  assert.deepEqual(engine.prune(STALE_AFTER_MS + 1), [{ type: 'remove', id: 'codex:s:lost' }]);
+  assert.deepEqual(engine.snapshot().map((a) => a.id), ['codex:s', 'codex:s:busy']);
+});
+
+test('a guest stays while its own sub-agent works', () => {
+  const engine = new Engine();
+  feed(engine, 'claude', 'SessionStart', { session_id: 'host' }, 0);
+  feed(engine, 'copilot', 'subagentStart', { session_id: 'g1', host_session: 'host', agent_id: 'a1' }, 0);
+  feed(engine, 'copilot', 'preToolUse', { session_id: 'g1', host_session: 'host', agent_id: 'a1', tool_name: 'bash' }, STALE_AFTER_MS);
+  feed(engine, 'claude', 'UserPromptSubmit', { session_id: 'host' }, STALE_AFTER_MS);
+
+  assert.deepEqual(engine.prune(STALE_AFTER_MS + 1), []);
+});
+
+test('an ended owner does not come back with a later guest of its group', () => {
+  const engine = new Engine();
+  feed(engine, 'claude', 'SessionStart', { session_id: 'parent', host_group: 'g', attended: true });
+  feed(engine, 'claude', 'SessionEnd', { session_id: 'parent', host_group: 'g', attended: true });
+  assert.deepEqual(engine.snapshot(), []);
+
+  feed(engine, 'claude', 'PreToolUse', { session_id: 'child', host_group: 'g', attended: false, tool_name: 'Read' });
+  assert.deepEqual(engine.snapshot().map((a) => a.id), ['claude:child']);
+});
+
+test('a host that ends takes its guests along', () => {
+  const engine = new Engine();
+  feed(engine, 'claude', 'SessionStart', { session_id: 'h' });
+  feed(engine, 'antigravity', 'PreToolUse', { conversationId: 'guest', host_session: 'h', tool: 'read_file' });
+  const removed = feed(engine, 'claude', 'SessionEnd', { session_id: 'h' });
+  assert.deepEqual(removed.map((m) => m.type === 'remove' && m.id).sort(), ['antigravity:guest', 'claude:h']);
+  assert.deepEqual(engine.snapshot(), []);
+});

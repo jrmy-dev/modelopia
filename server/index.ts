@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { networkInterfaces } from 'node:os';
+import { hostname, networkInterfaces } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { WebSocketServer } from 'ws';
 import type { WebSocket } from 'ws';
@@ -29,6 +29,7 @@ const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.glb': 'model/gltf-binary',
+  '.woff2': 'font/woff2',
 };
 
 /** Addresses other devices can open, empty unless the server listens on the network. */
@@ -42,6 +43,21 @@ function lanUrls(): string[] {
 
 function isLoopback(address: string | undefined): boolean {
   return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
+}
+
+/**
+ * DNS rebinding needs a name the attacker controls: a page served under it would pass the Origin
+ * check, since that compares Origin with Host. Loopback names, IP literals and, in LAN mode, this
+ * machine's own name cannot be such a name.
+ */
+function isOwnHost(host: string | undefined): boolean {
+  const name = host ? URL.parse(`http://${host}`)?.hostname.toLowerCase() : undefined;
+  if (!name) return false;
+  if (name === 'localhost' || name === '127.0.0.1' || name === '[::1]') return true;
+  if (!LAN) return false;
+  const machine = hostname().toLowerCase();
+  // Routers and Tailscale name this machine under their own suffix: desktop.lan, desktop.fritz.box.
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(name) || name.startsWith('[') || name.split('.')[0] === machine;
 }
 
 const engine = new Engine();
@@ -109,14 +125,27 @@ async function serveStatic(pathname: string, res: ServerResponse): Promise<void>
   }
   try {
     const data = await readFile(file);
-    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }).end(data);
+    res
+      .writeHead(200, {
+        'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+        'x-content-type-options': 'nosniff',
+        // Vite names what it emits under /assets/ after its content; the rest keeps its name across builds.
+        'cache-control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      })
+      .end(data);
   } catch {
     res.writeHead(404).end('Not found. Run "npm run build" first, or use "npm run dev".');
   }
 }
 
 const server = createServer((req, res) => {
-  const { pathname } = new URL(req.url ?? '/', 'http://modelopia');
+  // A target such as "//" is not a valid URL, and an uncaught throw here would stop the server.
+  const url = URL.parse(req.url ?? '/', 'http://modelopia');
+  if (!url) {
+    res.writeHead(400).end();
+    return;
+  }
+  const { pathname } = url;
   const events = pathname.match(/^\/api\/events\/([a-z]+)$/);
   if (events) {
     void receive(req, res, (body) => ingest(events[1]!, body));
@@ -138,22 +167,28 @@ const vite = DEV
     })
   : undefined;
 
-const wss = new WebSocketServer({ noServer: true });
+// The page never sends anything: a small cap keeps LAN devices from pushing large frames.
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
 
 server.on('upgrade', (req, socket, head) => {
-  const { pathname } = new URL(req.url ?? '/', 'http://modelopia');
-  if (pathname !== '/ws') {
+  const url = URL.parse(req.url ?? '/', 'http://modelopia');
+  if (!url) {
+    socket.destroy();
+    return;
+  }
+  if (url.pathname !== '/ws') {
     // In dev the remaining upgrades belong to Vite's HMR socket.
     if (!vite) socket.destroy();
     return;
   }
   const origin = req.headers.origin;
-  if (origin && !URL.canParse(origin) || (origin && new URL(origin).host !== req.headers.host)) {
+  if (!isOwnHost(req.headers.host) || origin && !URL.canParse(origin) || (origin && new URL(origin).host !== req.headers.host)) {
     socket.destroy();
     return;
   }
   wss.handleUpgrade(req, socket, head, (ws) => {
     sockets.add(ws);
+    ws.on('message', () => ws.terminate());
     ws.on('close', () => sockets.delete(ws));
     ws.on('error', () => sockets.delete(ws));
     ws.send(JSON.stringify({ type: 'snapshot', agents: engine.snapshot(), usage: usage.list(), lan: lanUrls() } satisfies ServerMessage));
@@ -175,6 +210,15 @@ setInterval(() => broadcast([...engine.reap(isAlive), ...engine.settle('copilot'
 usage.start();
 // Regular resends keep each entry's age current on screen, and roll windows over at their reset time.
 setInterval(() => broadcast([{ type: 'usage', usage: usage.list() }]), 60_000);
+
+server.on('error', (error) => {
+  console.error(
+    (error as NodeJS.ErrnoException).code === 'EADDRINUSE'
+      ? `Port ${PORT} is already in use: is Modelopia already running? Set MODELOPIA_PORT to use another.`
+      : error,
+  );
+  process.exit(1);
+});
 
 server.listen(PORT, HOST, () => {
   console.log(`Modelopia is live at http://127.0.0.1:${PORT}${DEV ? ' (dev)' : ''}`);

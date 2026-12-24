@@ -27,7 +27,7 @@
     <header class="sticky top-0 z-30 border-b border-line/60 bg-night/85 backdrop-blur">
       <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
         <a href="#" class="flex items-center gap-2.5">
-          <img src="/icon-512.png" alt="" width="32" height="32" class="float h-8 w-8 rounded-lg" />
+          <img src="/logo-64.png" alt="" width="32" height="32" class="float h-8 w-8 rounded-lg" />
           <span class="font-display text-xl font-semibold tracking-tight">Modelopia</span>
         </a>
         <nav class="hidden items-center gap-7 text-sm text-mist md:flex">
@@ -254,7 +254,7 @@
             <div>
               <h3 class="font-display text-2xl font-semibold">Head shape = who made the model</h3>
               <p class="mt-1 text-ink-soft">Tell labs apart from across the sky.</p>
-              <div class="mt-7 grid grid-cols-3 gap-4">
+              <div class="mt-7 grid grid-cols-2 gap-4 sm:grid-cols-4">
                 <div class="flex flex-col items-center rounded-2xl bg-cream-2/60 px-3 py-6">
                   <svg viewBox="0 0 48 48" class="h-14 w-14" aria-hidden="true">
                     <circle cx="24" cy="25" r="17" fill="#d9876a" />
@@ -292,6 +292,20 @@
                   </svg>
                   <p class="mt-3 font-display text-lg font-semibold">Gemini</p>
                 </div>
+                <div class="flex flex-col items-center rounded-2xl bg-cream-2/60 px-3 py-6">
+                  <svg viewBox="0 0 48 48" class="h-14 w-14" aria-hidden="true">
+                    <line x1="24" y1="9" x2="24" y2="4" stroke="#4a9550" stroke-width="1.6" stroke-linecap="round" />
+                    <ellipse cx="28" cy="3.5" rx="4" ry="2" fill="#5fae5a" transform="rotate(-25 28 3.5)" />
+                    <circle cx="24" cy="26" r="17" fill="#b9b3d6" />
+                    <ellipse cx="19" cy="19" rx="7" ry="4" fill="#cdc8e4" />
+                    <ellipse cx="18.5" cy="26" rx="2" ry="2.8" fill="#24223a" />
+                    <ellipse cx="29.5" cy="26" rx="2" ry="2.8" fill="#24223a" />
+                    <ellipse cx="14.5" cy="30" rx="2.4" ry="1.5" fill="#e9a7b0" />
+                    <ellipse cx="33.5" cy="30" rx="2.4" ry="1.5" fill="#e9a7b0" />
+                  </svg>
+                  <p class="mt-3 font-display text-lg font-semibold">Other</p>
+                  <p class="text-center text-xs text-ink-soft">DeepSeek, Kimi…</p>
+                </div>
               </div>
             </div>
             <div>
@@ -303,11 +317,11 @@
                 <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Beret <span class="text-ink-soft">· Sonnet</span></li>
                 <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Sprout <span class="text-ink-soft">· Haiku</span></li>
                 <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Crown <span class="text-ink-soft">· GPT</span></li>
-                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Propeller <span class="text-ink-soft">· GPT mini</span></li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Propeller <span class="text-ink-soft">· mini &amp; nano</span></li>
                 <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Headphones <span class="text-ink-soft">· Codex</span></li>
                 <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Saturn ring <span class="text-ink-soft">· Gemini Pro</span></li>
                 <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Bolt <span class="text-ink-soft">· Flash</span></li>
-                <li class="rounded-full px-4 py-2 text-ink-soft">…and more</li>
+                <li class="rounded-full border border-cream-2 bg-cream px-4 py-2 font-medium transition-transform duration-150 hover:-translate-y-0.5">Neon rings <span class="text-ink-soft">· Neon</span></li>
               </ul>
             </div>
           </div>
@@ -453,7 +467,7 @@
         <ul class="mt-12 grid gap-4 md:grid-cols-2">
           <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50">
             <div class="flex items-center gap-3">
-              <span class="h-3 w-3 rotate-45 bg-clay"></span>
+              <span class="h-3 w-3 rotate-45 bg-[#e0805a]"></span>
               <p class="font-display text-2xl font-semibold">Claude Code</p>
               <code class="ml-auto font-mono text-xs text-cream/70">$ claude</code>
             </div>
@@ -461,15 +475,15 @@
             <dl class="mt-4 divide-y divide-line/60 border-t border-line/60">
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">On the island</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Every tool call, sub-agents walking in as helpers, permission prompts (the yellow <b>!</b>) and failed tools (a puff of smoke).</dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Terminal and desktop app sessions: every tool call, sub-agents walking in as helpers, permission prompts (the yellow <b>!</b>) and failed tools (a puff of smoke).</dd>
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Usage jar</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">5-hour and weekly limits, read from the status line Claude Code already feeds. Your plan name comes from <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.claude.json</code>.</dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">5-hour and weekly limits, read from the status line Claude Code already feeds. Only terminal sessions update it: the desktop app has no status line. Your plan name comes from <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.claude.json</code>.</dd>
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hats</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Fable wears a wizard hat, Opus a laurel wreath, Sonnet a beret, Haiku a sprout.</dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Fable wears a wizard hat, Opus a wreath, Sonnet a beret, Haiku a sprout.</dd>
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hooks in</dt>
@@ -479,7 +493,7 @@
           </li>
           <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50">
             <div class="flex items-center gap-3">
-              <span class="h-3 w-3 rotate-45 bg-moss"></span>
+              <span class="h-3 w-3 rotate-45 bg-[#4fa58c]"></span>
               <p class="font-display text-2xl font-semibold">Codex CLI</p>
               <code class="ml-auto font-mono text-xs text-cream/70">$ codex</code>
             </div>
@@ -491,21 +505,21 @@
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Usage jar</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">5-hour and weekly limits plus your ChatGPT plan, read from Codex's own session logs in <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.codex/sessions</code>.</dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">5-hour and weekly limits plus your ChatGPT plan, read from Codex's own session logs in <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.codex/sessions</code> (or under <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">$CODEX_HOME</code>).</dd>
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hats</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Codex models get headphones, mini a propeller cap, plain GPT a crown.</dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Codex models get headphones, mini and nano a propeller, plain GPT a crown.</dd>
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hooks in</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90"><code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.codex/hooks.json</code></dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90"><code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">~/.codex/hooks.json</code> (or under <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">$CODEX_HOME</code>)</dd>
               </div>
             </dl>
           </li>
           <li class="reveal flex flex-col rounded-2xl border border-line bg-night-2 p-6 transition-colors duration-200 hover:border-mist/50">
             <div class="flex items-center gap-3">
-              <span class="h-3 w-3 rotate-45 bg-[#7a89c9]"></span>
+              <span class="h-3 w-3 rotate-45 bg-[#7d9bff]"></span>
               <p class="font-display text-2xl font-semibold">Antigravity</p>
               <code class="ml-auto font-mono text-xs text-cream/70">$ agy</code>
             </div>
@@ -521,7 +535,7 @@
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hats</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Gemini Pro wears a ringed planet, Flash a lightning bolt, Neon glowing rings. Claude models run through Antigravity keep their Claude hats.</dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Gemini Pro wears a Saturn ring, Flash a bolt, Neon its neon rings. Claude models run through Antigravity keep their Claude hats.</dd>
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hooks in</dt>
@@ -543,7 +557,7 @@
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Usage jar</dt>
-                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Premium requests used this month out of your allowance, from <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">gh api copilot_internal/user</code>. Shows up only if the GitHub CLI is installed and signed in.</dd>
+                <dd class="mt-1 text-[15px] leading-relaxed text-cream/90">Premium requests left this month out of your allowance, from <code class="rounded bg-night-3 px-1 py-0.5 font-mono text-[13px] text-cream">gh api copilot_internal/user</code>. Shows up only if the GitHub CLI is installed and signed in.</dd>
               </div>
               <div class="py-3">
                 <dt class="font-mono text-[11px] tracking-wider text-mist/80 uppercase">Hats</dt>
@@ -734,7 +748,7 @@
       id="to-top"
       href="#"
       aria-label="Back to top"
-      class="fixed right-5 bottom-5 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-night-2/90 text-cream shadow-lg backdrop-blur transition-[opacity,translate,background-color] duration-200 hover:bg-night-3"
+      class="fixed right-5 bottom-5 z-40 flex h-11 w-11 items-center justify-center rounded-full border border-line bg-night-2/90 text-cream shadow-lg backdrop-blur transition-[opacity,translate,background-color,visibility] duration-200 hover:bg-night-3"
     >
       <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
     </a>

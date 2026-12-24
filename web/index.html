@@ -3,7 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Phone browser bars match the sky; the script switches it to navy after dusk. -->
+    <meta name="theme-color" content="#8ecbff" />
     <title>Modelopia</title>
+    <!-- For link previews of the hosted demo; inert in the local app, which loads nothing from the internet. -->
+    <meta name="description" content="Your coding agents, living on little islands. Open source, runs on localhost." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Modelopia" />
+    <meta property="og:description" content="Your coding agents, living on little islands. Open source, runs on localhost." />
+    <meta property="og:image" content="https://modelopia.byjrmy.dev/og.jpg" />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -17,19 +28,78 @@
         font-family: 'Nunito Variable', system-ui, sans-serif;
         color: #2b3440;
       }
+      /* Shared by every glass panel, so dusk swaps one set of values instead of each panel's. */
+      body {
+        --glass: rgb(255 255 255 / 0.78);
+        --glass-edge: rgb(255 255 255 / 0.55);
+        --glass-shadow: 0 6px 20px rgb(40 70 110 / 0.15);
+        --pop: rgb(255 255 255 / 0.95);
+        accent-color: #d9774b;
+      }
       canvas {
         display: block;
+      }
+      /* The world fades in on its first frame instead of popping in half-built. */
+      body > canvas {
+        opacity: 0;
+        transition: opacity 0.6s ease-out;
+      }
+      body.ready > canvas {
+        opacity: 1;
+      }
+      #loading {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 700;
+        color: #2b3440;
+        opacity: 0;
+        /* Delayed, so a fast local load never flashes it. */
+        animation: appear 0.4s ease-out 0.5s forwards;
+        pointer-events: none;
+      }
+      @keyframes appear {
+        from {
+          opacity: 0;
+          translate: 0 4px;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      body.ready #loading {
+        display: none;
+      }
+      body.compact #loading span {
+        display: none;
+      }
+      /* The settings are not read yet while the models load: only the system preference applies. */
+      @media (prefers-reduced-motion: reduce) {
+        #loading {
+          animation: none;
+          opacity: 1;
+        }
+        body > canvas {
+          transition: none;
+        }
       }
       #hud {
         position: fixed;
         top: 14px;
         left: 14px;
-        width: 215px;
+        width: 228px;
         padding: 10px 12px;
         border-radius: 14px;
-        background: rgb(255 255 255 / 0.78);
+        background: var(--glass);
         backdrop-filter: blur(8px);
-        box-shadow: 0 6px 20px rgb(40 70 110 / 0.15);
+        box-shadow:
+          inset 0 0 0 1px var(--glass-edge),
+          var(--glass-shadow);
         font-size: 13px;
       }
       #hud header {
@@ -39,8 +109,14 @@
       }
       #hud h1 {
         flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 7px;
         margin: 0;
         font-size: 16px;
+      }
+      .brand {
+        border-radius: 5px;
       }
       #status {
         width: 9px;
@@ -51,25 +127,93 @@
       #status.live {
         background: #5fd08a;
       }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      #offline {
+        display: none;
+        margin: 8px 0 0;
+        font-size: 12px;
+        font-weight: 700;
+        color: #9a6100;
+      }
+      body.offline #offline {
+        display: block;
+      }
+      /* What is still on screen is the last state the server sent, not the present. */
+      body.offline #sessions,
+      body.offline #usage,
+      body.offline #inspector {
+        opacity: 0.55;
+      }
       #sessions {
         list-style: none;
-        margin: 8px -4px 0;
-        padding: 0 4px;
+        /* Wide enough for the rows' hover wash, which bleeds past the text. */
+        margin: 8px -8px 0;
+        padding: 0 8px;
         /* A big swarm scrolls inside the panel instead of running under the usage dock. */
         max-height: calc(100vh - 150px);
+        /* Phones count their browser bars in vh; browsers without dvh keep the line above. */
+        max-height: calc(100dvh - 150px);
+        overflow-x: hidden;
         overflow-y: auto;
         scrollbar-width: thin;
       }
       #sessions li {
+        position: relative;
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 5px 0;
+        margin: 0 -6px;
+        padding: 5px 6px;
         border-top: 1px solid rgb(0 0 0 / 0.07);
+        border-radius: 8px;
         cursor: pointer;
       }
-      #hud.collapsed #sessions,
-      #hud.collapsed #empty {
+      /* The list clips sideways: the ring goes inside the row. */
+      #sessions li:focus-visible {
+        outline-offset: -2px;
+      }
+      /* A layer of its own, so it does not fight the rows' 1.2 s dusk fade. */
+      #sessions li::before {
+        content: '';
+        position: absolute;
+        inset: 1px 0;
+        border-radius: 8px;
+        background: currentColor;
+        opacity: 0;
+        transition: opacity 0.15s;
+        pointer-events: none;
+      }
+      @media (hover: hover) {
+        #sessions li:hover::before {
+          opacity: 0.06;
+        }
+      }
+      #sessions li:active::before {
+        opacity: 0.1;
+      }
+      /* The island the camera follows. */
+      #sessions li[aria-current='true']::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 7px;
+        bottom: 7px;
+        width: 3px;
+        border-radius: 2px;
+        background: var(--accent);
+      }
+      #sessions li.idle .meta span {
+        opacity: 0.55;
+      }
+      /* Folded on a phone, the HUD still says why there is nothing to see. */
+      #hud.collapsed #sessions {
         display: none;
       }
       :focus-visible {
@@ -102,16 +246,62 @@
         font-variant-numeric: tabular-nums;
       }
       .alert {
+        position: relative;
         flex: none;
         display: flex;
         padding: 3px;
         border-radius: 7px;
         background: #ffcf4a;
       }
+      /* A newly waiting session pulses a few times, then rests: an endless one would keep the
+         page compositing at full rate. At rest it is invisible, so no animation leaves no trace. */
+      .alert.fresh::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: #ffcf4a;
+        opacity: 0;
+        animation: ping 1.6s ease-out 3;
+        animation-delay: inherit;
+        pointer-events: none;
+      }
+      @keyframes ping {
+        from {
+          transform: scale(1);
+          opacity: 0.7;
+        }
+        to {
+          transform: scale(1.9);
+          opacity: 0;
+        }
+      }
       #empty {
+        display: flex;
+        align-items: center;
+        gap: 8px;
         margin: 8px 0 0;
         font-size: 12px;
+      }
+      #empty[hidden] {
+        display: none;
+      }
+      #empty img {
+        flex: none;
+        border-radius: 6px;
+      }
+      #empty span {
         opacity: 0.75;
+      }
+      #empty code {
+        padding: 0 5px;
+        border-radius: 5px;
+        background: rgb(0 0 0 / 0.06);
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      body.night #empty code {
+        background: rgb(255 255 255 / 0.1);
       }
       .icon {
         flex: none;
@@ -142,9 +332,11 @@
         max-width: calc(100% - 28px);
         padding: 6px;
         border-radius: 14px;
-        background: rgb(255 255 255 / 0.78);
+        background: var(--glass);
         backdrop-filter: blur(8px);
-        box-shadow: 0 6px 20px rgb(40 70 110 / 0.15);
+        box-shadow:
+          inset 0 0 0 1px var(--glass-edge),
+          var(--glass-shadow);
         font-size: 12px;
       }
       #usage[hidden] {
@@ -153,21 +345,67 @@
       .chip {
         position: relative;
         min-width: 92px;
-        padding: 5px 9px 6px;
+        padding: 5px 9px 8px;
         border-radius: 9px;
         background: rgb(255 255 255 / 0.6);
         cursor: pointer;
+      }
+      /* What is left of the first window, readable from across the room. On the head rather than
+         the chip, which loses its positioning on phones. */
+      .chip-head::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 100%;
+        height: 2px;
+        margin-top: 3px;
+        border-radius: 1px;
+        background: linear-gradient(to right, var(--level, transparent) var(--left, 0%), rgb(0 0 0 / 0.08) var(--left, 0%));
+      }
+      body.night .chip-head::after {
+        background: linear-gradient(to right, var(--level, transparent) var(--left, 0%), rgb(255 255 255 / 0.1) var(--left, 0%));
+      }
+      .chip.stale > .chip-head::after {
+        opacity: 0.45;
       }
       .chip.gear {
         display: flex;
         align-items: center;
         min-width: 0;
       }
+      .chip-head,
+      .gear-toggle {
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
       .chip-head {
+        position: relative;
         display: flex;
         align-items: center;
         gap: 5px;
+        width: 100%;
         white-space: nowrap;
+      }
+      .gear-toggle {
+        display: flex;
+      }
+      /* Day panels are near white: the gauge hues are too pale for text there. */
+      .level-mid {
+        color: #9a6100;
+      }
+      .level-low {
+        color: #c23b2e;
+      }
+      body.night .level-mid {
+        color: #f2b84b;
+      }
+      body.night .level-low {
+        color: #ef6a5b;
       }
       .chip-head .logo {
         width: 13px;
@@ -197,13 +435,29 @@
         width: 190px;
         padding: 9px 11px;
         border-radius: 12px;
-        background: rgb(255 255 255 / 0.95);
-        box-shadow: 0 6px 20px rgb(40 70 110 / 0.2);
+        background: var(--pop);
+        box-shadow:
+          inset 0 0 0 1px var(--glass-edge),
+          var(--glass-shadow);
         cursor: default;
       }
       .chip:hover > .popover:not(.settings),
+      .chip-head:focus-visible + .popover,
       .chip.pinned > .popover {
         display: block;
+      }
+      /* A tail pointing at the chip it belongs to. */
+      .popover::after {
+        content: '';
+        position: absolute;
+        top: 100%;
+        left: 50%;
+        width: 10px;
+        height: 10px;
+        margin: -5px 0 0 -5px;
+        background: inherit;
+        rotate: 45deg;
+        box-shadow: 1px 1px 0 var(--glass-edge);
       }
       /* The last chips sit near the right edge: their popovers open leftwards to stay on screen. */
       .chip.gear > .popover {
@@ -211,6 +465,10 @@
         right: 0;
         transform: none;
         width: 230px;
+      }
+      .chip.gear > .popover::after {
+        left: auto;
+        right: 12px;
       }
       .popover-title {
         display: block;
@@ -243,12 +501,16 @@
         right: 14px;
         width: 240px;
         max-height: calc(100vh - 110px);
+        max-height: calc(100dvh - 110px);
         overflow-y: auto;
         padding: 10px 12px;
         border-radius: 14px;
-        background: rgb(255 255 255 / 0.78);
+        background: var(--glass);
         backdrop-filter: blur(8px);
-        box-shadow: 0 6px 20px rgb(40 70 110 / 0.15);
+        box-shadow:
+          inset 0 3px 0 var(--accent, transparent),
+          inset 0 0 0 1px var(--glass-edge),
+          var(--glass-shadow);
         font-size: 13px;
         font-variant-numeric: tabular-nums;
         scrollbar-width: thin;
@@ -265,6 +527,11 @@
         flex: 1;
         font-size: 15px;
       }
+      #inspector header .logo {
+        display: block;
+        width: 16px;
+        height: 16px;
+      }
       #inspector p {
         margin: 4px 0 0;
       }
@@ -277,19 +544,70 @@
         font-weight: 700;
       }
       #inspector .now.waiting {
+        width: fit-content;
+        padding: 1px 8px;
+        border-radius: 999px;
+        background: rgb(242 184 75 / 0.2);
+        color: #b4531a;
+      }
+      body.night #inspector .now.waiting {
         color: #e0742c;
       }
+      /* Only the history scrolls, so the card's title and present state stay in view; a sticky
+         header would need an opaque fill that reads as a band on the glass. */
+      #inspector:not([hidden]) {
+        display: flex;
+        flex-direction: column;
+      }
       #inspector .steps {
-        list-style: none;
+        position: relative;
+        min-height: 0;
         margin: 8px 0 0;
-        padding: 0;
+        padding: 0 0 0 14px;
+        list-style: none;
+        overflow-y: auto;
+        scrollbar-width: thin;
       }
       #inspector .steps li {
+        position: relative;
         display: flex;
         gap: 8px;
         padding: 3px 0;
-        border-top: 1px solid rgb(0 0 0 / 0.07);
         font-size: 12px;
+      }
+      /* The rail runs from one dot to the next, leaving the dots clear, so hollow ones stay hollow. */
+      #inspector .steps li:not(:last-child)::before {
+        content: '';
+        position: absolute;
+        left: -11px;
+        top: calc(50% + 6px);
+        height: calc(100% - 12px);
+        width: 1px;
+        background: currentColor;
+        opacity: 0.15;
+      }
+      #inspector .steps li::after {
+        content: '';
+        position: absolute;
+        left: -14px;
+        top: calc(50% - 3.5px);
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent, currentColor);
+      }
+      #inspector .steps li.think::after,
+      #inspector .steps li.idle::after {
+        background: none;
+        box-shadow: inset 0 0 0 1.5px currentColor;
+        opacity: 0.4;
+      }
+      #inspector .steps li.think span,
+      #inspector .steps li.idle span {
+        opacity: 0.6;
+      }
+      #inspector .steps li.wait::after {
+        background: #f2b84b;
       }
       #inspector .steps time {
         flex: none;
@@ -314,28 +632,92 @@
           color 1.2s,
           border-color 1.2s;
       }
+      .icon,
+      .gear-toggle {
+        transition:
+          transform 0.12s,
+          background-color 1.2s,
+          color 1.2s;
+      }
+      @media (hover: hover) {
+        .icon:not(:disabled):hover {
+          box-shadow: inset 0 0 0 100px rgb(0 0 0 / 0.06);
+        }
+        body.night .icon:not(:disabled):hover {
+          box-shadow: inset 0 0 0 100px rgb(255 255 255 / 0.08);
+        }
+        .chip:hover {
+          box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+        }
+        body.night .chip:hover {
+          box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+        }
+      }
+      .icon:not(:disabled):active,
+      .chip-head:active,
+      .gear-toggle:active {
+        transform: scale(0.92);
+      }
+      /* Translate, not transform: popovers already use transform to centre on their chip. */
+      @keyframes rise {
+        from {
+          opacity: 0;
+          translate: 0 4px;
+        }
+      }
+      .chip:hover > .popover:not(.settings),
+      .chip-head:focus-visible + .popover,
+      .chip.pinned > .popover,
+      #settings:not([hidden]),
+      #inspector:not([hidden]) {
+        animation: rise 0.14s ease-out;
+      }
+      /* Rebuilt while already open (the dock refreshes every 30 s): it must not rise again. */
+      .chip.instant > .popover {
+        animation: none;
+      }
       body.night {
         color: #e8edf5;
+        color-scheme: dark;
+        accent-color: #f3c250;
+        --glass: rgb(22 28 44 / 0.72);
+        --glass-edge: rgb(255 255 255 / 0.07);
+        --glass-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+        --pop: rgb(26 32 50 / 0.96);
       }
-      body.night #hud,
+      /* Low quality is for weak GPUs and phones: a backdrop blur is recomputed on every frame. */
+      body.low {
+        --glass: rgb(255 255 255 / 0.9);
+      }
+      body.low.night {
+        --glass: rgb(22 28 44 / 0.9);
+      }
+      body.low #hud,
+      body.low #inspector,
+      body.low #usage {
+        backdrop-filter: none;
+      }
+      #sessions,
+      #inspector,
+      #inspector .steps {
+        scrollbar-color: rgb(0 0 0 / 0.18) transparent;
+      }
+      body.night #sessions,
       body.night #inspector,
-      body.night #usage {
-        background: rgb(22 28 44 / 0.72);
-        box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+      body.night #inspector .steps {
+        scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+      }
+      body.night #offline {
+        color: #f2b84b;
       }
       body.night .chip {
         background: rgb(255 255 255 / 0.07);
-      }
-      body.night .popover {
-        background: rgb(26 32 50 / 0.96);
-        box-shadow: 0 6px 20px rgb(0 0 0 / 0.4);
       }
       body.night .icon,
       body.night .track {
         background: rgb(255 255 255 / 0.12);
       }
-      body.night #sessions li,
-      body.night #inspector .steps li {
+      body.night #sessions li {
         border-top-color: rgb(255 255 255 / 0.08);
       }
       #settings {
@@ -373,6 +755,10 @@
         border-radius: 6px;
         padding: 2px 4px;
       }
+      /* Wide enough for "Follow the clock" next to its arrow. */
+      .field select {
+        width: 132px;
+      }
       .field input[type='range'] {
         width: 112px;
       }
@@ -385,8 +771,11 @@
         background: #1a2032;
       }
       /* Set from script, which weighs the system preference against the Animations setting. */
-      body.calm * {
+      body.calm *,
+      body.calm *::before,
+      body.calm *::after {
         transition: none !important;
+        animation: none !important;
       }
       /* For a small window: the world first, panels down to their headline. */
       body.compact #hud {
@@ -413,7 +802,7 @@
         .chip {
           flex: none;
           min-width: 70px;
-          padding: 4px 6px 5px;
+          padding: 4px 6px 7px;
         }
         #usage {
           flex-wrap: wrap;
@@ -439,30 +828,41 @@
           transform: translateX(-50%);
           width: min(240px, calc(100vw - 40px));
         }
+        /* Centred on the dock, the popover no longer sits over its chip. */
+        .popover::after {
+          display: none;
+        }
+        /* Below the HUD header, so its buttons stay reachable while a card is open. */
         #inspector {
+          top: 62px;
           left: 14px;
           width: auto;
           max-height: 45vh;
+          max-height: 45dvh;
         }
       }
     </style>
   </head>
   <body>
+    <div id="loading" aria-hidden="true"><img src="/favicon-32.png" width="32" height="32" alt="" /><span>Gathering the islands…</span></div>
     <div id="hud">
       <header>
-        <h1>Modelopia</h1>
-        <span id="status" role="status" title="Connecting…" aria-label="Connecting…"></span>
+        <h1><img src="/favicon-32.png" width="18" height="18" alt="" class="brand" />Modelopia</h1>
+        <span id="status" role="status" title="Connecting…"><span class="sr-only">Connecting…</span></span>
         <button id="alerts" class="icon" type="button"></button>
         <button id="recenter" class="icon" type="button" title="Recenter the view (R)" aria-label="Recenter the view"></button>
         <button id="settings-button" class="icon" type="button" title="Settings" aria-label="Settings" aria-controls="settings" aria-expanded="false"></button>
         <button id="collapse" class="icon" type="button" aria-controls="sessions"></button>
       </header>
+      <p id="offline">Server unreachable, reconnecting…</p>
       <div id="settings" hidden></div>
       <ul id="sessions" aria-label="Sessions"></ul>
-      <p id="empty">No agents yet. Start a session, or run <code>npm run simulate</code>.</p>
+      <p id="empty">
+        <img src="/favicon-32.png" width="22" height="22" alt="" /><span>No agents yet. Start a session, or run <code>npm run simulate</code>.</span>
+      </p>
     </div>
     <div id="usage" hidden></div>
-    <aside id="inspector" hidden aria-live="polite"></aside>
+    <aside id="inspector" hidden aria-label="Agent"></aside>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

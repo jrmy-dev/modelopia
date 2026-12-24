@@ -71,22 +71,27 @@ type Take = (what: Nudge) => boolean;
 
 export function startSession(post: Post, spec: SessionSpec): SimSession {
   let stopped = false;
-  let wake: (() => void) | undefined;
+  // Helpers wait in parallel, so a stop must wake every one of them or a straggler posts after SessionEnd.
+  const wakers = new Set<() => void>();
+  const wakeAll = () => {
+    for (const w of [...wakers]) w();
+  };
   const nudges: Nudge[] = [];
   // A stop or a nudge must not sit out a long pause, so every wait can be cut short.
   const wait: Wait = (ms) =>
     new Promise<void>((resolve, reject) => {
       if (stopped) return reject(new Stopped());
       const timer = setTimeout(() => {
-        wake = undefined;
+        wakers.delete(w);
         resolve();
       }, ms);
-      wake = () => {
+      const w = () => {
         clearTimeout(timer);
-        wake = undefined;
+        wakers.delete(w);
         if (stopped) reject(new Stopped());
         else resolve();
       };
+      wakers.add(w);
     });
   const take: Take = (what) => {
     const i = nudges.indexOf(what);
@@ -105,12 +110,12 @@ export function startSession(post: Post, spec: SessionSpec): SimSession {
     done,
     nudge(what) {
       nudges.push(what);
-      wake?.();
+      wakeAll();
     },
     stop() {
       if (stopped) return;
       stopped = true;
-      wake?.();
+      wakeAll();
       void done.then(() =>
         spec.provider === 'antigravity'
           ? post('antigravity', 'SessionEnd', { conversationId: spec.id })

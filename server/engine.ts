@@ -35,6 +35,8 @@ export class Engine {
     const ownAgents = (a: AgentState) => a.id === ownKey || a.id.startsWith(`${ownKey}:`);
 
     if (e.kind === 'session.end') {
+      // Its agents may already be gone, but its group would still bring it back as a ghost host.
+      this.disown(ownKey);
       return this.removeWhere((a) => ownAgents(a) || a.sessionKey === ownKey);
     }
 
@@ -102,12 +104,15 @@ export class Engine {
   }
 
   prune(now: number): ServerMessage[] {
-    const live = new Set<string>();
-    for (const a of this.agents.values()) {
-      const after = a.provider === 'opencode' && a.activity === 'idle' ? OPENCODE_IDLE_AFTER_MS : STALE_AFTER_MS;
-      if (now - a.updatedAt < after) live.add(a.sessionKey);
-    }
-    return this.removeWhere((a) => !live.has(a.sessionKey));
+    const fresh = (a: AgentState) =>
+      now - a.updatedAt < (a.provider === 'opencode' && a.activity === 'idle' ? OPENCODE_IDLE_AFTER_MS : STALE_AFTER_MS);
+    const all = [...this.agents.values()];
+    const live = new Set(all.filter(fresh).map((a) => a.sessionKey));
+    // A child and what it launched: its sub-agents, or a guest's own sub-agents.
+    const family = (a: AgentState, id: string) => a.id === id || a.id.startsWith(`${id}:`) || a.parentId === id;
+    // A sub-agent or guest whose stop was lost would otherwise live as long as its host keeps working.
+    const lost = all.filter((c) => c.parentId !== undefined && !all.some((a) => family(a, c.id) && fresh(a)));
+    return this.removeWhere((a) => !live.has(a.sessionKey) || lost.some((c) => family(a, c.id)));
   }
 
   /** Drops the sessions whose CLI process is gone (a closed terminal sends no session end). */
@@ -126,11 +131,18 @@ export class Engine {
   settle(provider: ProviderId, stopOf: (sessionId: string) => CliStop | undefined, now: number): ServerMessage[] {
     const out: ServerMessage[] = [];
     for (const a of [...this.agents.values()]) {
-      if (a.provider !== provider || a.parentId || a.activity === 'idle') continue;
+      // A guest also has a parent, but it is a session of its own whose run can be cancelled.
+      const isSub = a.parentId !== undefined && a.id.startsWith(`${a.parentId}:`);
+      if (a.provider !== provider || isSub || a.activity === 'idle') continue;
       const sessionId = a.id.slice(provider.length + 1);
       const stop = stopOf(sessionId);
       // A stop older than the last hook belongs to an earlier turn.
       if (!stop || !(stop.at >= a.updatedAt - SETTLE_SLACK_MS)) continue;
+      if (stop.kind === 'turn.end' && a.sessionKey !== a.id) {
+        // The synthetic event has no host, so apply() would idle the guest instead of sending it home.
+        out.push(...this.removeWhere((s) => s.id === a.id || s.id.startsWith(`${a.id}:`)));
+        continue;
+      }
       if (stop.kind === 'turn.end') {
         // A cancelled run takes its sub-agents down with it.
         out.push(...this.removeWhere((s) => s.parentId === a.id));
@@ -172,9 +184,17 @@ export class Engine {
     for (const a of [...this.agents.values()]) {
       if (match(a)) {
         this.agents.delete(a.id);
+        this.disown(a.id);
         out.push({ type: 'remove', id: a.id });
       }
     }
     return out;
+  }
+
+  /** Forgets the groups a session owned, so a later guest does not revive it. */
+  private disown(id: string): void {
+    for (const [group, owner] of this.owners) {
+      if (`${owner.provider}:${owner.sessionId}` === id) this.owners.delete(group);
+    }
   }
 }
