@@ -18,6 +18,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # tsconfig does not cover these, and a syntax error in a hook breaks every CLI event on the user's machine.
+      - run: for f in hooks/*.mjs hooks/opencode.js scripts/*.mjs; do node --check "$f"; done
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

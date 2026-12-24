@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ATMOSPHERE } from './atmosphere.ts';
 import type { Assets } from './assets.ts';
 
 interface Look {
@@ -13,12 +14,21 @@ interface Look {
   skyBounce: string;
   groundBounce: string;
   stars: number;
+  /** Edge light from the sky around a silhouette, and its strength (it scales the albedo). */
+  rim: string;
+  rimPower: number;
+  /** Strength of the wide warm glow around a low sun. */
+  glow: number;
 }
 
-const NIGHT: Look = { top: '#0b1030', middle: '#1a2352', bottom: '#2c3a73', light: '#9db4ff', lightPower: 0.55, ambientPower: 0.5, skyBounce: '#8fa3ff', groundBounce: '#2a3466', stars: 1 };
-const DAY: Look = { top: '#8ecbff', middle: '#cfeaff', bottom: '#fff3dc', light: '#fff1d6', lightPower: 2.4, ambientPower: 1.15, skyBounce: '#f4faff', groundBounce: '#b7a98f', stars: 0 };
-const DAWN: Look = { top: '#6f86c9', middle: '#f4b8a0', bottom: '#ffd9a8', light: '#ffc79a', lightPower: 1.4, ambientPower: 1.0, skyBounce: '#c9c4f0', groundBounce: '#d99a7a', stars: 0.15 };
-const DUSK: Look = { top: '#3f4f9a', middle: '#e58f86', bottom: '#ffb37a', light: '#ff9d6e', lightPower: 1.3, ambientPower: 0.95, skyBounce: '#a9a3e6', groundBounce: '#d9825f', stars: 0.2 };
+const NIGHT: Look = { top: '#0b1030', middle: '#1a2352', bottom: '#2c3a73', light: '#9db4ff', lightPower: 0.55, ambientPower: 0.5, skyBounce: '#8fa3ff', groundBounce: '#2a3466', stars: 1, rim: '#9db4ff', rimPower: 0.6, glow: 0 };
+// A cool sky bounce against a warm sun gives shadows a blue tint instead of a flat grey.
+const DAY: Look = { top: '#8ecbff', middle: '#cfeaff', bottom: '#fff3dc', light: '#fff0d2', lightPower: 2.4, ambientPower: 1.15, skyBounce: '#dcecff', groundBounce: '#c2b08f', stars: 0, rim: '#dcecff', rimPower: 0.22, glow: 0 };
+const DAWN: Look = { top: '#6f86c9', middle: '#f4b8a0', bottom: '#ffd9a8', light: '#ffc79a', lightPower: 1.4, ambientPower: 1.0, skyBounce: '#c9c4f0', groundBounce: '#d99a7a', stars: 0.15, rim: '#ffb08a', rimPower: 0.5, glow: 0.9 };
+const DUSK: Look = { top: '#3f4f9a', middle: '#e58f86', bottom: '#ffb37a', light: '#ff9d6e', lightPower: 1.3, ambientPower: 0.95, skyBounce: '#a9a3e6', groundBounce: '#d9825f', stars: 0.2, rim: '#ffb08a', rimPower: 0.5, glow: 1 };
+// Golden hour, between the twilight and the full day.
+const GOLDEN_AM: Look = { top: '#7fb4ef', middle: '#f6d9b8', bottom: '#ffe2b0', light: '#ffcf8a', lightPower: 2.0, ambientPower: 1.05, skyBounce: '#cfe0ff', groundBounce: '#d8b48a', stars: 0, rim: '#ffd2a0', rimPower: 0.45, glow: 0.35 };
+const GOLDEN_PM: Look = { ...GOLDEN_AM, light: '#ffbf78', middle: '#f7cfa6' };
 
 /** Strength of the image-based light (soft reflections) at full day; it fades with the night. */
 const ENVIRONMENT_POWER = 0.35;
@@ -42,9 +52,12 @@ const HORIZON_Y = -185;
 const ARC_HEIGHT = 140;
 const STAR_COUNT = 700;
 const STAR_RADIUS = 330;
+/** GPU clocks wrap here: float32 sines step visibly once the seconds count runs into the hundreds of thousands. */
+const TIME_WRAP = 3600;
 
 const from = new THREE.Color();
 const to = new THREE.Color();
+const tint = new THREE.Color();
 
 function mix(a: string, b: string, k: number): string {
   return `#${from.set(a).lerp(to.set(b), k).getHexString()}`;
@@ -57,14 +70,14 @@ function parameter(name: string): number | undefined {
 }
 
 /** A soft glow behind the sun and moon, so they melt into the sky instead of sitting on it. */
-function haloSprite(color: string): THREE.Sprite {
+function haloSprite(color: string, mid = '88', midStop = 0.35): THREE.Sprite {
   const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   gradient.addColorStop(0, color);
-  gradient.addColorStop(0.35, `${color}88`);
+  gradient.addColorStop(midStop, `${color}${mid}`);
   gradient.addColorStop(1, `${color}00`);
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, size, size);
@@ -124,16 +137,20 @@ function skyLook(hour: number, times: SunTimes): Look {
   const stops: [number, Look][] = [
     [times.sunrise - TWILIGHT_HOURS, NIGHT],
     [times.sunrise, DAWN],
-    [times.sunrise + FULL_DAY_AFTER_HOURS, DAY],
-    [times.sunset - FULL_DAY_AFTER_HOURS, DAY],
+    [times.sunrise + 0.7, GOLDEN_AM],
+    [times.sunrise + FULL_DAY_AFTER_HOURS + 0.3, DAY],
+    [times.sunset - FULL_DAY_AFTER_HOURS - 0.3, DAY],
+    [times.sunset - 0.7, GOLDEN_PM],
     [times.sunset, DUSK],
     [times.sunset + TWILIGHT_HOURS, NIGHT],
   ];
+  // Short days (winter, `?lat=` near the poles) would otherwise put the stops out of order.
+  for (let i = 1; i < stops.length; i++) stops[i]![0] = Math.max(stops[i]![0], stops[i - 1]![0]);
   if (hour <= stops[0]![0] || hour >= stops.at(-1)![0]) return NIGHT;
   const next = stops.findIndex(([at]) => at > hour);
   const [startHour, a] = stops[next - 1]!;
   const [endHour, b] = stops[next]!;
-  const k = (hour - startHour) / (endHour - startHour);
+  const k = (hour - startHour) / Math.max(1e-6, endHour - startHour);
   const blend = (x: number, y: number) => x + (y - x) * k;
   return {
     top: mix(a.top, b.top, k),
@@ -145,6 +162,9 @@ function skyLook(hour: number, times: SunTimes): Look {
     skyBounce: mix(a.skyBounce, b.skyBounce, k),
     groundBounce: mix(a.groundBounce, b.groundBounce, k),
     stars: blend(a.stars, b.stars),
+    rim: mix(a.rim, b.rim, k),
+    rimPower: blend(a.rimPower, b.rimPower),
+    glow: blend(a.glow, b.glow),
   };
 }
 
@@ -161,10 +181,13 @@ export class Sky {
   /** Pinned time of day from the settings; `?hour=` still wins. */
   hourOverride: number | undefined;
   latitude: number | undefined;
+  /** The clouds' own copy of their material, blushed by the sky's colour. */
+  cloudMaterial?: THREE.MeshStandardMaterial;
   private scene: THREE.Scene;
   private sun: THREE.Object3D;
   private moon: THREE.Object3D;
   private stars: THREE.Points;
+  private glow: THREE.Sprite;
   private mainLight: THREE.DirectionalLight;
   private ambient: THREE.HemisphereLight;
   private sinceUpdate = Infinity;
@@ -217,6 +240,12 @@ export class Sky {
       }),
     );
     scene.add(this.stars);
+
+    // Normal blending, not additive: the canvas is drawn with alpha over the CSS sky.
+    this.glow = haloSprite('#ffb47a', '40', 0.2);
+    this.glow.scale.setScalar(150);
+    this.glow.visible = false;
+    scene.add(this.glow);
   }
 
   private celestial(model: THREE.Object3D, scale: number, glow: string): THREE.Object3D {
@@ -241,10 +270,15 @@ export class Sky {
     this.sinceUpdate = Infinity;
   }
 
-  update(dt: number, pixelRatio: number): void {
+  /** `still` (reduced motion) holds the stars' twinkle. */
+  update(dt: number, pixelRatio: number, still: boolean): void {
     const stars = (this.stars.material as THREE.ShaderMaterial).uniforms;
-    stars.time!.value += dt;
+    if (!still) stars.time!.value = (stars.time!.value + dt) % TIME_WRAP;
     stars.pixelRatio!.value = pixelRatio;
+    ATMOSPHERE.pixelRatio.value = pixelRatio;
+    ATMOSPHERE.skyHeight.value = Math.floor(window.innerHeight * pixelRatio);
+    ATMOSPHERE.calm.value = still ? 1 : 0;
+    if (!still) ATMOSPHERE.worldTime.value = (ATMOSPHERE.worldTime.value + dt) % TIME_WRAP;
     this.sinceUpdate += dt;
     if (this.sinceUpdate < 5) return;
     this.sinceUpdate = 0;
@@ -256,7 +290,18 @@ export class Sky {
     const look = skyLook(hour, times);
 
     document.body.style.background = `linear-gradient(${look.top} 0%, ${look.middle} 55%, ${look.bottom} 100%)`;
+    // Linear means no conversion: the fog gradient takes the same raw sRGB values as the CSS one.
+    ATMOSPHERE.skyTop.value.setStyle(look.top, THREE.LinearSRGBColorSpace);
+    ATMOSPHERE.skyMiddle.value.setStyle(look.middle, THREE.LinearSRGBColorSpace);
+    ATMOSPHERE.skyBottom.value.setStyle(look.bottom, THREE.LinearSRGBColorSpace);
+    // USE_FOG only exists while the scene has a fog.
     (this.scene.fog as THREE.Fog).color.set(look.middle);
+    ATMOSPHERE.rimColor.value.set(look.rim).multiplyScalar(look.rimPower);
+    // Hue only: normalised to unit luminance, so reflections keep their strength.
+    const env = ATMOSPHERE.envTint.value.set(look.skyBounce).lerp(tint.set(look.middle), 0.3);
+    env.multiplyScalar(1 / Math.max(0.05, 0.2126 * env.r + 0.7152 * env.g + 0.0722 * env.b));
+    ATMOSPHERE.night.value = look.stars;
+    this.cloudMaterial?.emissive.set(look.middle).multiplyScalar(0.22);
     this.mainLight.color.set(look.light);
     this.mainLight.intensity = look.lightPower;
     this.ambient.intensity = look.ambientPower;
@@ -265,6 +310,7 @@ export class Sky {
     this.night = look.stars;
     this.scene.environmentIntensity = ENVIRONMENT_POWER * (1 - 0.7 * look.stars);
     stars.opacity!.value = look.stars;
+    this.stars.visible = look.stars > 0.001;
 
     const sunAngle = courseAngle(hour, times);
     // The moon crosses the same sky later than the sun, by a full day over one lunar month.
@@ -273,6 +319,13 @@ export class Sky {
     this.place(this.moon, moonAngle, times.peak);
     // A daytime moon is real but read as a second sun in this sky.
     if (look.stars < 0.3) this.moon.visible = false;
+
+    const glow = look.glow * THREE.MathUtils.smoothstep(Math.sin(sunAngle), -0.15, 0.1);
+    this.glow.position.copy(this.sun.position);
+    // Kept faint, so the area behind the usage dock is not washed out.
+    (this.glow.material as THREE.SpriteMaterial).opacity = 0.45 * glow;
+    (this.glow.material as THREE.SpriteMaterial).color.set(look.light);
+    this.glow.visible = glow > 0.01;
 
     const lightAngle = Math.sin(sunAngle) > 0 ? sunAngle : moonAngle;
     // Slanted across the view rather than from behind the camera, so shadows show beside things.

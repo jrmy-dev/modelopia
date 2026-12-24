@@ -5,6 +5,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { AgentState, ServerMessage } from '../../shared/protocol.ts';
 import { Alerts } from './alerts.ts';
 import { Assets } from './assets.ts';
+import { installAtmosphere } from './atmosphere.ts';
+import { setGroundBlobs, setNight } from './character.ts';
 import { UsageHub } from './hub.ts';
 import { ICONS } from './icons.ts';
 import { Inspector } from './inspector.ts';
@@ -13,22 +15,39 @@ import { cliLogo } from './logos.ts';
 import { PROVIDER_COLORS, PROVIDER_NAMES, shortModel } from './look.ts';
 import { createSettingsPanel, loadSettings, showNetworkAddresses, type Settings } from './settings.ts';
 import { Sky } from './sky.ts';
+import { readStore, writeStore } from './storage.ts';
 import { createUsageDock } from './usage.ts';
+
+// Before anything can compile: a program built without it would miss the sky fog and rim light.
+installAtmosphere();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 // Neutral rather than AgX: it keeps the CLI colours of flags and bodies recognisable.
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 // The tab stays open all day: shadows are redrawn every other frame, which the slow bob of the islands hides.
 renderer.shadowMap.autoUpdate = false;
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xcfeaff, 60, 160);
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-pmrem.dispose();
+// The old texture is not disposed on a restore: its GPU memory went with the lost context, and
+// disposing it would only make WebGL warn about deleting objects from another context.
+function buildEnvironment(): void {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  scene.environment = pmrem.fromScene(room, 0.04).texture;
+  room.dispose();
+  pmrem.dispose();
+}
+buildEnvironment();
+// A lost context (GPU reset, sleep) takes the prefiltered environment with it, and three cannot
+// re-render a render target on its own: without this the reflections stay gone until a reload.
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  buildEnvironment();
+  renderer.shadowMap.needsUpdate = true;
+});
 const ambient = new THREE.HemisphereLight(0xffffff, 0x9fb7c9, 1.5);
 scene.add(ambient);
 const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
@@ -65,18 +84,19 @@ const WAKE_MS = 8000;
 let lastWake = performance.now();
 let anyoneWorking = false;
 const wake = () => (lastWake = performance.now());
+// Not OrbitControls' 'change': auto-framing follows the bobbing islands, so it fires nearly every frame.
 for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown']) window.addEventListener(type, wake, { passive: true });
 
 let autoFrame = true;
 /** Session whose island the camera follows; undefined frames the whole archipelago. */
 let focusedSession: string | undefined;
 controls.addEventListener('start', () => (autoFrame = false));
-controls.addEventListener('change', wake);
 
 function recenter(): void {
   focusedSession = undefined;
   autoFrame = true;
   wake();
+  markFollowed();
 }
 document.getElementById('recenter')!.innerHTML = ICONS.recenter;
 document.getElementById('recenter')!.addEventListener('click', recenter);
@@ -92,15 +112,19 @@ function renderCollapse(): void {
 }
 collapseEl.addEventListener('click', () => {
   hudEl.classList.toggle('collapsed');
-  localStorage.setItem('modelopia.hud', hudEl.classList.contains('collapsed') ? 'collapsed' : 'open');
+  writeStore('modelopia.hud', hudEl.classList.contains('collapsed') ? 'collapsed' : 'open');
   renderCollapse();
 });
 // A phone starts with the list folded, so the islands are what it sees first.
 const hudDefault = window.innerWidth < 600 ? 'collapsed' : 'open';
-hudEl.classList.toggle('collapsed', (localStorage.getItem('modelopia.hud') ?? hudDefault) === 'collapsed');
+hudEl.classList.toggle('collapsed', (readStore('modelopia.hud') ?? hudDefault) === 'collapsed');
 renderCollapse();
 
+const pixelRatio = () => Math.min(window.devicePixelRatio, settings.quality === 'high' ? 2 : settings.quality === 'balanced' ? 1.5 : 1);
+
 function resize(): void {
+  // Browser zoom and a move to another screen change devicePixelRatio and fire a resize.
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
@@ -125,6 +149,14 @@ for (let i = 0; i < 9; i++) {
 }
 
 const sky = new Sky(scene, assets, sun, ambient);
+// The library's white also dresses mushrooms and stations: the clouds get their own copy to blush at dusk.
+for (const cloud of clouds) {
+  cloud.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    sky.cloudMaterial ??= (node.material as THREE.MeshStandardMaterial).clone();
+    node.material = sky.cloudMaterial;
+  });
+}
 const hub = new UsageHub(assets);
 scene.add(hub.group);
 
@@ -141,7 +173,8 @@ function freeSlot(): number {
   return slot;
 }
 
-const inspector = new Inspector(document.getElementById('inspector')!);
+const sessionRow = (sessionKey: string) => [...sessionsEl.querySelectorAll<HTMLElement>('li')].find((row) => row.dataset.session === sessionKey);
+const inspector = new Inspector(document.getElementById('inspector')!, (sessionKey) => sessionRow(sessionKey)?.focus());
 
 function upsert(agent: AgentState): void {
   agents.set(agent.id, agent);
@@ -204,18 +237,33 @@ function focusSession(sessionKey: string): void {
   focusedSession = sessionKey;
   autoFrame = true;
   wake();
+  markFollowed();
 }
+
+/** Marks the row of the island the camera follows, without rebuilding the list. */
+function markFollowed(): void {
+  // Not sessionsEl: recenter() can run from a click while the models still load, before it exists.
+  for (const row of document.querySelectorAll<HTMLElement>('#sessions li')) {
+    if (row.dataset.session === focusedSession) row.setAttribute('aria-current', 'true');
+    else row.removeAttribute('aria-current');
+  }
+}
+
+/** When each session started waiting: rows are rebuilt on every message, so the pulse resumes where it was. */
+const pulsed = new Map<string, number>();
+/** Three 1.6 s pings (index.html). */
+const PULSE_MS = 4800;
 
 const sessionName = (main: AgentState) => main.project ?? PROVIDER_NAMES[main.provider];
 const alerts = new Alerts(document.getElementById('alerts')!, focusSession);
 
 function renderHud(): void {
-  alerts.update(agents.values(), sessionName);
   anyoneWorking = [...agents.values()].some((a) => a.activity !== 'idle');
   const mains = [...agents.values()].filter((a) => !a.parentId);
   emptyEl.hidden = mains.length > 0;
   // Rows are rebuilt on every message: keep the keyboard focus on the same session's row.
   const focusedRow = (document.activeElement as HTMLElement | null)?.dataset.session;
+  const waiting = new Set<string>();
   sessionsEl.replaceChildren(
     ...mains.map((main, index) => {
       const team = [...agents.values()].filter((a) => a.sessionKey === main.sessionKey);
@@ -224,11 +272,16 @@ function renderHud(): void {
       li.tabIndex = 0;
       li.setAttribute('role', 'button');
       li.title = index < 9 ? `Look at this island (${index + 1})` : 'Look at this island';
+      li.style.setProperty('--accent', PROVIDER_COLORS[main.provider]);
+      li.classList.toggle('idle', team.every((a) => a.activity === 'idle'));
+      if (main.sessionKey === focusedSession) li.setAttribute('aria-current', 'true');
       li.addEventListener('click', () => focusSession(main.sessionKey));
       li.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         focusSession(main.sessionKey);
+        // The keyboard cannot click a character, so the row opens its leader's card instead.
+        inspector.show(main.id, true);
       });
       const dot = cliLogo(main.provider, PROVIDER_NAMES[main.provider]);
 
@@ -255,12 +308,26 @@ function renderHud(): void {
         alert.className = 'alert';
         alert.innerHTML = ICONS.waiting;
         alert.title = 'Waiting for you';
+        alert.setAttribute('role', 'img');
+        alert.setAttribute('aria-label', alert.title);
+        waiting.add(main.sessionKey);
+        const now = performance.now();
+        const start = pulsed.get(main.sessionKey) ?? now;
+        pulsed.set(main.sessionKey, start);
+        if (now - start < PULSE_MS) {
+          alert.classList.add('fresh');
+          // Negative delay: a rebuilt row picks the pulse up mid-way instead of restarting it.
+          alert.style.animationDelay = `${start - now}ms`;
+        }
         li.append(alert);
       }
       return li;
     }),
   );
-  if (focusedRow) [...sessionsEl.querySelectorAll<HTMLElement>('li')].find((row) => row.dataset.session === focusedRow)?.focus();
+  for (const key of pulsed.keys()) if (!waiting.has(key)) pulsed.delete(key);
+  if (focusedRow) sessionRow(focusedRow)?.focus();
+  // Last, so a failing alert can never leave the session list unrendered.
+  alerts.update(agents.values(), sessionName);
 }
 
 window.addEventListener('keydown', (event) => {
@@ -269,7 +336,8 @@ window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   if (key === 'escape' && inspector.open) inspector.close();
   else if (key === 'r' || key === 'escape') recenter();
-  else if (key === 'm') alerts.toggle();
+  // The demo hides the bell: no chime or notification prompt for a page of simulated agents.
+  else if (key === 'm' && import.meta.env.MODE !== 'demo') alerts.toggle();
   else if (/^[1-9]$/.test(key)) {
     const row = sessionsEl.children[Number(key) - 1] as HTMLElement | undefined;
     if (row?.dataset.session) focusSession(row.dataset.session);
@@ -318,10 +386,11 @@ function applySettings(next: Settings): void {
   alerts.volume = next.volume;
   // castShadow rather than shadowMap.enabled: switching the latter would recompile every material.
   sun.castShadow = next.quality !== 'low';
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, next.quality === 'high' ? 2 : next.quality === 'balanced' ? 1.5 : 1));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  setGroundBlobs(next.quality === 'low');
+  resize();
   maxFps = next.quality === 'high' ? 0 : 30;
   document.body.classList.toggle('calm', calm());
+  document.body.classList.toggle('low', next.quality === 'low');
   wake();
 }
 
@@ -336,24 +405,39 @@ createSettingsPanel(settingsEl, settings, applySettings);
 reducedMotion.addEventListener('change', () => applySettings(settings));
 applySettings(settings);
 
+const statusText = statusEl.querySelector<HTMLElement>('.sr-only')!;
+function setStatus(live: boolean, text: string): void {
+  statusEl.classList.toggle('live', live);
+  statusEl.title = text;
+  // A live region announces its text, not its label; and only a real change, not every retry.
+  if (statusText.textContent !== text) statusText.textContent = text;
+}
+
+/** Pending switch to the offline look, armed by the first failed connection, not by each retry. */
+let offlineTimer: ReturnType<typeof setTimeout> | undefined;
 function connect(): void {
   const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  const setStatus = (live: boolean) => {
-    statusEl.classList.toggle('live', live);
-    statusEl.title = live ? 'Live' : 'Reconnecting…';
-    statusEl.setAttribute('aria-label', statusEl.title);
-  };
-  socket.addEventListener('open', () => setStatus(true));
+  socket.addEventListener('open', () => {
+    setStatus(true, 'Live');
+    clearTimeout(offlineTimer);
+    offlineTimer = undefined;
+    // The snapshot that follows puts the world right again.
+    document.body.classList.remove('offline');
+  });
   socket.addEventListener('message', (event) => handle(JSON.parse(event.data as string) as ServerMessage));
   socket.addEventListener('close', () => {
-    setStatus(false);
+    setStatus(false, 'Reconnecting…');
+    // A restart takes a moment; past that, the last state on screen would pass for the present.
+    offlineTimer ??= setTimeout(() => {
+      document.body.classList.add('offline');
+      anyoneWorking = false;
+      alerts.resetTab();
+    }, 5000);
     setTimeout(connect, 1500);
   });
 }
 if (import.meta.env.MODE === 'demo') {
-  statusEl.classList.add('live');
-  statusEl.title = 'Demo: simulated sessions';
-  statusEl.setAttribute('aria-label', statusEl.title);
+  setStatus(true, 'Demo: simulated sessions');
   const { startDemo } = await import('./demo.ts');
   startDemo(handle);
 } else {
@@ -428,6 +512,10 @@ function fitShadow(dt: number): void {
   sun.position.copy(shadowCentre).addScaledVector(lightDirection, SHADOW_DISTANCE);
 }
 
+const themeMeta = document.querySelector<HTMLMetaElement>('meta[name=theme-color]');
+/** Set once the first frame is on screen, so the page can fade its loading state out. */
+let ready = false;
+
 const clock = new THREE.Clock();
 let frame = 0;
 let lastFrame = 0;
@@ -444,24 +532,32 @@ renderer.setAnimationLoop((now) => {
   renderer.shadowMap.needsUpdate = idle || frame++ % 2 === 0;
   const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
+  // Reduced motion stills the purely decorative motion; characters keep moving, since that is the news.
+  const still = calm();
 
   for (const [key, island] of islands) {
     island.labelsWanted = settings.labels || (focusedSession ? key === focusedSession : islands.size === 1);
-    island.update(dt, t);
+    island.update(dt, t, still);
     if (island.gone) {
       island.dispose();
       islands.delete(key);
+      if (focusedSession === key) {
+        focusedSession = undefined;
+        markFollowed();
+      }
     }
   }
-  hub.update(dt, t);
-  sky.update(dt, renderer.getPixelRatio());
+  hub.update(dt, t, still);
+  sky.update(dt, renderer.getPixelRatio(), still);
   setFireGlow(sky.night);
+  setNight(sky.night);
   // Two thresholds, so dusk does not flicker the panels between their day and night looks.
   if (sky.night > 0.6 !== document.body.classList.contains('night') && (sky.night > 0.6 || sky.night < 0.4)) {
     document.body.classList.toggle('night', sky.night > 0.6);
+    themeMeta?.setAttribute('content', sky.night > 0.6 ? '#141a33' : '#8ecbff');
   }
   for (const cloud of clouds) {
-    cloud.position.x += dt * 0.6;
+    if (!still) cloud.position.x += dt * 0.6;
     if (cloud.position.x > 80) cloud.position.x = -80;
     // Clouds swell in at one end of their lane and shrink away at the other instead of popping back.
     const edge = Math.min(1, (80 - Math.abs(cloud.position.x)) / 20);
@@ -472,4 +568,8 @@ renderer.setAnimationLoop((now) => {
   fitShadow(dt);
   controls.update();
   renderer.render(scene, camera);
+  if (!ready) {
+    ready = true;
+    document.body.classList.add('ready');
+  }
 });

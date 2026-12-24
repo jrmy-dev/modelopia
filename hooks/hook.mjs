@@ -14,7 +14,7 @@ const POST_TIMEOUT_MS = 400;
 const [provider, eventArg] = process.argv.slice(2);
 
 // Background sessions spawned by tooling (claude-mem runs its observers there) are not the user's agents.
-const IGNORED_PROJECTS = (process.env.MODELOPIA_IGNORE ?? 'observer-sessions').split(',');
+const IGNORED_PROJECTS = (process.env.MODELOPIA_IGNORE ?? 'observer-sessions').split(',').map((name) => name.trim()).filter(Boolean);
 
 function readStdin() {
   return new Promise((resolve) => {
@@ -146,11 +146,13 @@ async function main() {
   if (!provider) return;
   if (provider === 'antigravity' && AGY_REPLY_EVENTS.includes(eventArg)) process.stdout.write('{}');
   const raw = JSON.parse((await readStdin()) || '{}');
-  if (IGNORED_PROJECTS.includes(projectName(raw.cwd))) return;
+  // Antigravity sends no cwd: its project comes from the workspace, so the check goes on what leaves.
+  const payload = sanitize(raw);
+  if (IGNORED_PROJECTS.includes(payload.project)) return;
   await fetch(`http://127.0.0.1:${PORT}/api/events/${provider}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ event: eventArg, payload: sanitize(raw) }),
+    body: JSON.stringify({ event: eventArg, payload }),
     signal: AbortSignal.timeout(POST_TIMEOUT_MS),
   });
 }

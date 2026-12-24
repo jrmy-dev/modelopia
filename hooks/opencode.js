@@ -5,7 +5,7 @@ import { projectName, shortTarget } from './target.mjs';
 
 const PORT = Number(process.env.MODELOPIA_PORT) || 4517;
 const POST_TIMEOUT_MS = 400;
-const IGNORED_PROJECTS = (process.env.MODELOPIA_IGNORE ?? 'observer-sessions').split(',');
+const IGNORED_PROJECTS = (process.env.MODELOPIA_IGNORE ?? 'observer-sessions').split(',').map((name) => name.trim()).filter(Boolean);
 const SEEN_MAX = 500;
 
 // OpenCode loads one copy of the plugin per directory it serves, and every copy hears every event,

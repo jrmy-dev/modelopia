@@ -11,6 +11,8 @@ export const ICONS = {
   bell: draw('<path d="M4.2 11.2V7.300a3.8 3.8 0 0 1 7.6 0v3.900l1 1.200H3.200z"/><path d="M6.7 13.700a1.4 1.4 0 0 0 2.6 0"/><path d="M8 2.300v1.2"/>'),
   /** A struck-out bell: alerts are muted. */
   bellOff: draw('<path d="M11.8 9.400V7.300A3.8 3.8 0 0 0 6 4.1"/><path d="M4.3 6.300a3.8 3.8 0 0 0-.1 1v3.900l-1 1.200h8"/><path d="M6.7 13.700a1.4 1.4 0 0 0 2.6 0"/><path d="m2.5 2.5 11 11"/>'),
+  /** A cross on the same grid as its neighbours, where a × glyph would follow each system font. */
+  close: draw('<path d="m4.5 4.5 7 7"/><path d="m11.5 4.5-7 7"/>'),
   done: draw('<path d="m3.2 8.4 3.1 3.1 6.5-7"/>'),
   up: draw('<path d="m4 9.8 4-4 4 4"/>'),
   down: draw('<path d="m4 6.2 4 4 4-4"/>'),

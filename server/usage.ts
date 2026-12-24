@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, open, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { UsageEntry, UsageWindow } from '../shared/protocol.ts';
@@ -12,6 +12,9 @@ const CODEX_RECENT_FILES = 5;
 const CODEX_FALLBACK_LABEL = 'Codex';
 const CLAUDE_REFRESH_MS = 5 * 60_000;
 const STORE_FILE = join(homedir(), '.modelopia', 'usage.json');
+// Status lines report several times a second; the store only needs to survive a restart.
+const SAVE_EVERY_MS = 5_000;
+const LABEL_REFRESH_MS = 5 * 60_000;
 // Reports of one window agree on its reset time; consecutive windows are hours apart.
 const SAME_WINDOW_MS = 10 * 60_000;
 
@@ -247,13 +250,13 @@ async function newestRollouts(dir: string, depth: number): Promise<string[]> {
   return files.slice(0, CODEX_RECENT_FILES);
 }
 
-async function tail(path: string): Promise<string> {
-  const { size } = await stat(path);
+async function tail(path: string): Promise<{ text: string; mtimeMs: number }> {
+  const { size, mtimeMs } = await stat(path);
   const length = Math.min(size, CODEX_TAIL_BYTES);
   const file = await open(path, 'r');
   try {
     const { buffer } = await file.read(Buffer.alloc(length), 0, length, size - length);
-    return buffer.toString('utf8');
+    return { text: buffer.toString('utf8'), mtimeMs };
   } finally {
     await file.close();
   }
@@ -263,14 +266,22 @@ export class UsageTracker {
   private entries = new Map<string, UsageEntry>();
   private onChange: (entries: UsageEntry[]) => void;
   private isWatched: () => boolean;
+  private storeFile: string;
+  private saved = '';
+  private saving: Promise<void> = Promise.resolve();
+  private saveTimer: NodeJS.Timeout | undefined;
+  private label: { value: string; at: number } | undefined;
+  private claudeProbeAt = 0;
+  private claudeProbing = false;
 
-  constructor(onChange: (entries: UsageEntry[]) => void, isWatched: () => boolean) {
+  constructor(onChange: (entries: UsageEntry[]) => void, isWatched: () => boolean, storeFile = STORE_FILE) {
     this.onChange = onChange;
     this.isWatched = isWatched;
+    this.storeFile = storeFile;
     // Claude's limits only arrive while a terminal session is talking, so the last known
     // numbers are kept across restarts rather than shown as missing.
     try {
-      for (const entry of JSON.parse(readFileSync(STORE_FILE, 'utf8')) as UsageEntry[]) {
+      for (const entry of JSON.parse(readFileSync(storeFile, 'utf8')) as UsageEntry[]) {
         if (typeof entry?.id !== 'string' || !Array.isArray(entry.windows)) continue;
         // The plan may have been named after these numbers were stored.
         this.entries.set(entry.id, entry.id === 'claude' ? { ...entry, label: claudeLabel() } : entry);
@@ -313,7 +324,13 @@ export class UsageTracker {
   private mergeClaude(entry: UsageEntry | undefined): void {
     if (!entry) return;
     const windows = mergeClaudeWindows(this.entries.get('claude')?.windows ?? [], entry.windows, entry.updatedAt);
-    this.merge([{ ...entry, windows, label: claudeLabel() }]);
+    this.merge([{ ...entry, windows, label: this.claudeLabel() }]);
+  }
+
+  /** ~/.claude.json is large and the plan name rarely changes: it is not parsed on every report. */
+  private claudeLabel(): string {
+    if (!this.label || Date.now() - this.label.at >= LABEL_REFRESH_MS) this.label = { value: claudeLabel(), at: Date.now() };
+    return this.label.value;
   }
 
   private merge(entries: UsageEntry[]): void {
@@ -327,9 +344,30 @@ export class UsageTracker {
       changed ||= !same;
     }
     if (changed) this.onChange(this.list());
-    void mkdir(dirname(STORE_FILE), { recursive: true })
-      .then(() => writeFile(STORE_FILE, JSON.stringify([...this.entries.values()], null, 2)))
-      .catch(() => {});
+    this.scheduleSave();
+  }
+
+  /**
+   * Writes the store at most every few seconds, one write at a time, through a temporary file:
+   * overlapping or interrupted writes would leave broken JSON, and the stored numbers would be lost.
+   */
+  private scheduleSave(): void {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = undefined;
+      this.saving = this.saving.then(() => this.save()).catch(() => {});
+    }, SAVE_EVERY_MS);
+    this.saveTimer.unref();
+  }
+
+  private async save(): Promise<void> {
+    const json = JSON.stringify([...this.entries.values()], null, 2);
+    if (json === this.saved) return;
+    const temp = `${this.storeFile}.tmp`;
+    await mkdir(dirname(this.storeFile), { recursive: true });
+    await writeFile(temp, json);
+    await rename(temp, this.storeFile);
+    this.saved = json;
   }
 
   /**
@@ -340,25 +378,42 @@ export class UsageTracker {
    */
   private async refreshClaude(): Promise<void> {
     const known = this.entries.get('claude');
-    if (!this.isWatched() || (known && Date.now() - known.updatedAt < CLAUDE_REFRESH_MS)) return;
-    const output = await new Promise<string>((resolve, reject) => {
-      const child = execFile(
-        'claude',
-        ['-p', 'ok', '--model', 'haiku', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
-          '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--tools', '',
-          '--system-prompt', 'Reply with the single word ok.'],
-        { timeout: 60_000, windowsHide: true, cwd: tmpdir(), maxBuffer: 4 * 1024 * 1024 },
-        (error, stdout) => (error ? reject(error) : resolve(stdout)),
-      );
-      child.stdin?.end();
-    });
-    this.mergeClaude(parseClaudeStream(output, Date.now()));
+    // Throttled on the last attempt too: a probe that fails or reads nothing must not respawn every minute.
+    if (
+      !this.isWatched() ||
+      this.claudeProbing ||
+      Date.now() - this.claudeProbeAt < CLAUDE_REFRESH_MS ||
+      (known && Date.now() - known.updatedAt < CLAUDE_REFRESH_MS)
+    ) {
+      return;
+    }
+    this.claudeProbeAt = Date.now();
+    this.claudeProbing = true;
+    try {
+      const output = await new Promise<string>((resolve, reject) => {
+        const child = execFile(
+          'claude',
+          ['-p', 'ok', '--model', 'haiku', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
+            '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--tools', '',
+            '--system-prompt', 'Reply with the single word ok.'],
+          { timeout: 60_000, windowsHide: true, cwd: tmpdir(), maxBuffer: 4 * 1024 * 1024 },
+          (error, stdout) => (error ? reject(error) : resolve(stdout)),
+        );
+        child.stdin?.end();
+      });
+      this.mergeClaude(parseClaudeStream(output, Date.now()));
+    } finally {
+      this.claudeProbing = false;
+    }
   }
 
   private async refreshCodex(): Promise<void> {
     let entry: UsageEntry | undefined;
-    for (const file of await newestRollouts(join(homedir(), '.codex', 'sessions'), 3)) {
-      const found = parseCodexRollout(await tail(file), Date.now());
+    const home = process.env.CODEX_HOME || join(homedir(), '.codex');
+    for (const file of await newestRollouts(join(home, 'sessions'), 3)) {
+      const { text, mtimeMs } = await tail(file);
+      // Dated by the rollout's last write, so numbers from an old session do not pass for fresh ones.
+      const found = parseCodexRollout(text, mtimeMs);
       if (!found) continue;
       entry ??= found;
       // Sessions blocked on the limit do not name the plan: an older session still does.

@@ -5,6 +5,7 @@ import type { Assets } from './assets.ts';
 import { Character, FIRE } from './character.ts';
 import type { Destination } from './character.ts';
 import { FAMILY_COLORS, lookOf } from './look.ts';
+import { mergeStatic } from './merge.ts';
 import { Scenery } from './scenery.ts';
 
 type Station = 'library' | 'workshop' | 'console' | 'observatory';
@@ -28,11 +29,20 @@ const glow = { map: glowTexture, transparent: true, depthWrite: false, blending:
 const haloMaterial = new THREE.SpriteMaterial({ ...glow, color: 0xffa04d });
 const poolMaterial = new THREE.MeshBasicMaterial({ ...glow, color: 0xff8a3d });
 const poolGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+/** A lantern's second cosy light at night, shared by every lantern landmark. */
+const lampHaloMaterial = new THREE.SpriteMaterial({ ...glow, color: 0xffc46b });
+/** Lamps and crystals with their authored glow, read once the library is loaded. */
+let nightGlow: { material: THREE.MeshStandardMaterial; base: number; day: number; night: number }[] | undefined;
 
-/** The fire glow barely shows in daylight and lights up the island at night. */
+/** The fire glow barely shows in daylight and lights up the island at night; lamps read as off by day. */
 export function setFireGlow(night: number): void {
   haloMaterial.opacity = 0.15 + night * 0.55;
   poolMaterial.opacity = 0.03 + night * 0.55;
+  lampHaloMaterial.opacity = night * 0.6;
+  // No draw call at all by day.
+  lampHaloMaterial.visible = night > 0.01;
+  // Uniform writes only: nothing recompiles.
+  for (const lamp of nightGlow ?? []) lamp.material.emissiveIntensity = lamp.base * (lamp.day + lamp.night * night);
 }
 
 const STATIONS: Record<Station, { at: [number, number]; yaw: number }> = {
@@ -226,6 +236,7 @@ export class Island {
   private seed: number;
   private scenery: Scenery;
   private flame: THREE.Object3D;
+  private stationGeometries: THREE.BufferGeometry[];
   private halo = new THREE.Sprite(haloMaterial);
   private pool = new THREE.Mesh(poolGeometry, poolMaterial);
   private flameBoost = 0;
@@ -242,6 +253,10 @@ export class Island {
   private labelText = '';
   private presence = 0;
   private sinking = false;
+  /** Seconds into the wobble after landing; -1 when not settling. */
+  private settleAge = -1;
+  /** Only a rise from nothing overshoots: a sinking island called back would pop up in size. */
+  private springy = true;
   private arrivals = 0;
   private dummy = new THREE.Object3D();
 
@@ -251,18 +266,32 @@ export class Island {
     this.home = home;
     this.seed = hash(key);
 
+    nightGlow ??= [
+      ...assets.materials('lamp').map((material) => ({ material, base: material.emissiveIntensity, day: 0.6, night: 0.55 })),
+      ...assets.materials('crystal').map((material) => ({ material, base: material.emissiveIntensity, day: 0.85, night: 0.4 })),
+    ];
     this.scenery = new Scenery(assets, project, key, providerColor);
     this.group.add(this.scenery.group);
+    for (const spot of this.scenery.lampSpots) {
+      // The material is shared and never disposed; dropping the island drops the sprite.
+      const halo = new THREE.Sprite(lampHaloMaterial);
+      halo.position.copy(spot);
+      halo.scale.setScalar(1.1);
+      this.scenery.group.add(halo);
+    }
     this.group.rotation.y = this.scenery.yaw;
+    const statics = new THREE.Group();
     for (const name of STATION_NAMES) {
       const station = STATIONS[name];
       const model = assets.clone(name);
       model.position.set(station.at[0], 0, station.at[1]);
       model.rotation.y = station.yaw;
-      this.group.add(model);
+      statics.add(model);
     }
+    statics.add(assets.clone('campfire'));
+    this.stationGeometries = mergeStatic(statics);
     this.flame = assets.clone('flame');
-    this.group.add(assets.clone('campfire'), this.flame);
+    this.group.add(statics, this.flame);
     this.halo.position.y = 0.6;
     this.pool.position.y = 0.04;
     this.group.add(this.halo, this.pool);
@@ -307,6 +336,10 @@ export class Island {
   }
 
   upsert(agent: AgentState): void {
+    if (this.sinking) {
+      this.springy = false;
+      this.settleAge = -1;
+    }
     this.sinking = false;
     this.scenery.hold();
     if (!agent.parentId) {
@@ -326,6 +359,8 @@ export class Island {
     const mini = this.minis.get(agent.id);
     if (mini) {
       mini.state = agent;
+      // Back before its fade-out finished: it walks back to its seat instead of vanishing.
+      mini.leaving = false;
       this.tint(mini);
       return;
     }
@@ -356,14 +391,15 @@ export class Island {
     if (mini) mini.leaving = true;
   }
 
-  update(dt: number, t: number): void {
+  /** `still` (reduced motion) stops the bob and the flicker; the team keeps moving. */
+  update(dt: number, t: number, still: boolean): void {
     const seats = this.assignSeats();
 
     const helpers = [...this.characters.values()].filter((c) => c.isHelper).length;
     const showLabels = this.labelsWanted && helpers <= LABELLED_HELPER_LIMIT;
     for (const character of this.characters.values()) {
       if (character.isHelper) character.setLabelVisible(showLabels);
-      character.update(dt, t, seats.get(character.state.id)!);
+      character.update(dt, t, seats.get(character.state.id)!, still);
       if (character.takeFailure()) {
         const puff = new Puff(character.root.position);
         this.puffs.push(puff);
@@ -372,7 +408,7 @@ export class Island {
     }
     for (let i = this.departing.length - 1; i >= 0; i--) {
       const character = this.departing[i]!;
-      character.update(dt, t, { position: FIRE, facing: FIRE });
+      character.update(dt, t, { position: FIRE, facing: FIRE }, still);
       if (character.gone) {
         if (character.isHelper) this.flameBoost = Math.min(1.2, this.flameBoost + 0.35);
         character.dispose();
@@ -390,21 +426,42 @@ export class Island {
       this.sinking = true;
       this.scenery.release();
     }
+    const landing = !this.sinking && this.presence < 1;
     this.presence = THREE.MathUtils.clamp(this.presence + (this.sinking ? -dt * 0.9 : dt * 1.5), 0, 1);
+    if (landing && this.presence === 1 && !still) this.settleAge = 0;
     if (this.sinking && this.presence === 0) {
       this.gone = true;
       return;
     }
     const eased = 1 - (1 - this.presence) ** 3;
-    this.group.scale.setScalar(Math.max(eased * this.scenery.size, 0.001));
-    this.scenery.update(dt, t);
-    this.group.position.y = this.home.y + Math.sin(t * 0.5 + this.seed * 6.28) * 0.18 - (1 - eased) * 6;
+    let grown = eased;
+    if (!this.sinking && !still && this.springy) {
+      // An ease-out-back: it swells a few percent past its size before settling.
+      const x = this.presence - 1;
+      grown = 1 + 1.9 * x ** 3 + 0.9 * x ** 2;
+    }
+    this.group.scale.setScalar(Math.max(grown * this.scenery.size, 0.001));
+    // It rocks gently once landed, and tips as it sinks (and untips if called back up).
+    let tipX = 0;
+    let tipZ = 0;
+    if (!still && (this.sinking || !this.springy)) {
+      tipZ = (1 - eased) * 0.18;
+    } else if (!still && this.settleAge >= 0 && this.settleAge < 2) {
+      const wobble = Math.exp(-this.settleAge * 3) * Math.sin(this.settleAge * 8);
+      tipX = wobble * 0.04;
+      tipZ = wobble * 0.03;
+      this.settleAge += dt;
+    }
+    this.group.rotation.x = tipX;
+    this.group.rotation.z = tipZ;
+    const bob = still ? 0 : Math.sin(t * 0.5 + this.seed * 6.28) * 0.18;
+    this.group.position.y = this.home.y + bob - (1 - eased) * 6;
 
     // The fire burns higher with a bigger team, and flares when a helper reports back.
     this.flameBoost = Math.max(0, this.flameBoost - dt * 1.5);
     const team = Math.min(helpers + this.minis.size, 50);
     const size = 1 + team * 0.016 + this.flameBoost;
-    const flicker = 1 + Math.sin(t * 11 + this.seed * 10) * 0.12 + Math.sin(t * 17) * 0.06;
+    const flicker = still ? 1 : 1 + Math.sin(t * 11 + this.seed * 10) * 0.12 + Math.sin(t * 17) * 0.06;
     this.flame.scale.set(size, size * flicker, size);
     this.halo.scale.setScalar(2.2 * size * flicker);
     this.pool.scale.setScalar(5.5 * Math.sqrt(size) * (0.94 + 0.06 * flicker));
@@ -469,6 +526,9 @@ export class Island {
         mesh.count = 0;
         // Instances roam the whole island, far from the bounds of the source mesh.
         mesh.frustumCulled = false;
+        // An InstancedMesh starts with both off, unlike the clone it is built from.
+        mesh.castShadow = node.castShadow;
+        mesh.receiveShadow = node.receiveShadow;
         this.miniMeshes.push(mesh);
         this.group.add(mesh);
       });
@@ -567,6 +627,7 @@ export class Island {
     for (const character of [...this.characters.values(), ...this.departing]) character.dispose();
     for (const badge of this.badges.values()) disposeLabel(badge.sprite);
     for (const mesh of this.miniMeshes) mesh.dispose();
+    for (const geometry of this.stationGeometries) geometry.dispose();
     this.scenery.dispose();
     for (const puff of this.puffs) puff.dispose();
     if (this.label) disposeLabel(this.label);

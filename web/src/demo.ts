@@ -140,8 +140,8 @@ const STYLE = `
 #playground .pg-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 #playground p { margin: 6px 0 0; font-size: 11px; opacity: 0.7; }
 /* The inspector opens below the folded Try it button, never under it. */
-body.demo #inspector { top: 64px; max-height: calc(100vh - 170px); }
-@media (max-width: 600px) { body.demo #inspector { max-height: 45vh; } }
+body.demo #inspector { top: 64px; max-height: calc(100vh - 170px); max-height: calc(100dvh - 170px); }
+@media (max-width: 600px) { body.demo #inspector { max-height: 45vh; max-height: 45dvh; } }
 body.night #playground { background: rgb(22 28 44 / 0.78); box-shadow: 0 6px 20px rgb(0 0 0 / 0.35); }
 body.night #playground select, body.night #playground button.pg-btn:not(.pg-primary) {
   background: rgb(255 255 255 / 0.1); border-color: rgb(255 255 255 / 0.15);
@@ -261,6 +261,8 @@ export function startDemo(handle: (message: ServerMessage) => void): void {
   const engine = new Engine();
   handle({ type: 'snapshot', agents: [], usage: fakeUsage(Date.now()) });
   const post: Post = (provider, event, payload) => {
+    // A guest outliving its ended host would bring the host's island back with no way to end it.
+    if (typeof payload.host_session === 'string' && !sessions.has(payload.host_session)) return;
     const now = Date.now();
     // Antigravity has no end hook (the server drops it once silent), but the demo ends it at once.
     const events =

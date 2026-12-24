@@ -17,7 +17,20 @@ export class Assets {
 
   static async load(url: string): Promise<Assets> {
     const gltf = await new GLTFLoader().loadAsync(url);
+    gltf.scene.traverse((node) => {
+      // Smooth fog and sky ramps band on 8-bit screens; Material.copy carries the flag to dyed clones.
+      if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) node.material.dithering = true;
+    });
     return new Assets(gltf.scene);
+  }
+
+  /** Every library material with this name, since several meshes may each carry their own instance. */
+  materials(name: string): THREE.MeshStandardMaterial[] {
+    const found = new Set<THREE.MeshStandardMaterial>();
+    this.library.traverse((node) => {
+      if (node instanceof THREE.Mesh && !Array.isArray(node.material) && node.material.name === name) found.add(node.material as THREE.MeshStandardMaterial);
+    });
+    return [...found];
   }
 
   clone(name: string): THREE.Object3D {
@@ -29,7 +42,10 @@ export class Assets {
       const casts = !NO_CAST.has(name) && !name.startsWith('island_');
       copy.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
-        node.castShadow = casts && !(node.material as THREE.Material).transparent;
+        const material = node.material as THREE.Material;
+        // A blossom-sized shadow is invisible, and a casting petal would split off a draw call of its
+        // own on every island; the snowman's scarf is already shaded by its body.
+        node.castShadow = casts && !material.transparent && material.name !== 'petal';
         node.receiveShadow = true;
       });
     }
