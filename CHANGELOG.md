@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
 ### Added
 
 - Far islands and clouds fade into the colour of the sky behind them, and characters, trees and
@@ -142,5 +144,6 @@ First public release.
 - Opt-in LAN mode to watch from another device.
 - A session simulator (`npm run simulate`) and a playable demo that runs in the browser.
 
-[Unreleased]: https://github.com/jrmy-dev/modelopia/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/jrmy-dev/modelopia/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/jrmy-dev/modelopia/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jrmy-dev/modelopia/releases/tag/v1.0.0

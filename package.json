@@ -1,6 +1,6 @@
 {
   "name": "modelopia",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "A tiny 3D world of floating islands where your AI coding agents live while they work.",
