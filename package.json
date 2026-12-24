@@ -41,8 +41,8 @@
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",
     "@lobehub/icons-static-svg": "^1.107.0",
-    "three": "^0.187.0",
-    "ws": "^8.18.0"
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@fontsource-variable/fredoka": "^5.3.1",
@@ -53,7 +53,7 @@
     "@types/three": "^0.187.0",
     "@types/ws": "^8.5.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
   }
 }
